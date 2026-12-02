@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f766e">
+    <title>Fila Cero | Pantalla Pública de Turnos</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/pantalla.css">
+</head>
+<body class="tv-body">
+    <header class="tv-header">
+        <div class="tv-header__brand">
+            <span class="tv-logo" aria-hidden="true">
+                <svg viewBox="0 0 36 36" width="44" height="44" fill="none">
+                    <rect width="36" height="36" rx="10" fill="#ffffff" fill-opacity="0.18"/>
+                    <path d="M11 11h14M11 18h10M11 25h6" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
+                    <circle cx="24.5" cy="23.5" r="4.5" fill="#ffffff"/>
+                </svg>
+            </span>
+            <div>
+                <h1 id="tv-institucion" class="tv-header__title">Fila Cero</h1>
+                <p class="tv-header__slogan">Fila Cero: menos espera, más tiempo para ti</p>
+            </div>
+        </div>
+
+        <div class="tv-header__right">
+            <button type="button" id="btn-tv-audio" class="btn btn--sm tv-audio-btn">
+                🔇 Activar timbre de sala
+            </button>
+            <div class="tv-clock">
+                <strong id="tv-hora">--:--:--</strong>
+                <span id="tv-fecha">--</span>
+            </div>
+        </div>
+    </header>
+
+    <div id="tv-alerta-pausa" class="tv-pause-banner hidden" role="status"></div>
+
+    <main class="tv-main">
+        <!-- Turnos siendo llamados o atendidos en módulos -->
+        <section class="tv-panel tv-panel--calling" aria-labelledby="tv-titulo-llamando">
+            <div class="tv-panel__head">
+                <h2 id="tv-titulo-llamando">Turnos en llamado / atención</h2>
+                <span class="status-pill status-pill--live">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span>En vivo</span>
+                </span>
+            </div>
+
+            <div id="tv-lista-llamando" class="tv-calling-grid">
+                <div class="tv-empty">Esperando el siguiente llamado...</div>
+            </div>
+        </section>
+
+        <!-- Siguientes turnos en espera -->
+        <aside class="tv-panel tv-panel--waiting" aria-labelledby="tv-titulo-espera">
+            <div class="tv-panel__head">
+                <h2 id="tv-titulo-espera">Próximos en espera</h2>
+                <span id="tv-total-espera" class="count-badge count-badge--pref">0</span>
+            </div>
+
+            <div id="tv-lista-espera" class="tv-waiting-list">
+                <div class="tv-empty">No hay turnos en espera.</div>
+            </div>
+
+            <div class="tv-qr-footer">
+                <p>Escanea el código QR de ingreso desde tu celular para sacar turno sin hacer fila.</p>
+            </div>
+        </aside>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase.js"></script>
+    <script src="js/pantalla.js"></script>
+</body>
+</html>

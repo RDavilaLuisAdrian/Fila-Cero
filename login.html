@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0d9488">
+    <title>Fila Cero | Acceso Personal</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="login-page">
+    <main class="login-shell">
+        <div class="card login-card">
+            <div class="login-card__header">
+                <div class="brand brand--center">
+                    <span class="brand__logo" aria-hidden="true">
+                        <svg viewBox="0 0 36 36" width="40" height="40" fill="none">
+                            <rect width="36" height="36" rx="10" fill="currentColor" fill-opacity="0.14"/>
+                            <path d="M11 11h14M11 18h10M11 25h6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+                            <circle cx="24.5" cy="23.5" r="4.5" fill="currentColor"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <h1 class="brand__title">Fila Cero</h1>
+                        <p class="brand__slogan">menos espera, más tiempo para ti</p>
+                    </div>
+                </div>
+                <p class="login-card__subtitle">Panel administrativo · Inicio de sesión</p>
+            </div>
+
+            <div id="login-alerta-config" class="alert alert--warning hidden" role="alert">
+                Falta configurar <code>TU_SUPABASE_URL</code> y <code>TU_SUPABASE_ANON_KEY</code> en <code>js/supabase.js</code>.
+            </div>
+
+            <div id="login-error" class="alert alert--danger hidden" role="alert"></div>
+
+            <form id="form-login" novalidate>
+                <div class="form-group">
+                    <label for="login-email" class="form-label">Correo electrónico</label>
+                    <input
+                        type="email"
+                        id="login-email"
+                        class="form-control"
+                        placeholder="admin@institucion.pe"
+                        autocomplete="email"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="login-password" class="form-label">Contraseña</label>
+                    <input
+                        type="password"
+                        id="login-password"
+                        class="form-control"
+                        placeholder="••••••••"
+                        autocomplete="current-password"
+                        required
+                    >
+                </div>
+
+                <button type="submit" id="btn-login" class="btn btn--primary btn--full btn--lg">
+                    <span class="btn__text">Ingresar al panel</span>
+                    <span class="btn__spinner hidden" aria-hidden="true"></span>
+                </button>
+            </form>
+
+            <div class="login-card__footer">
+                <a href="index.html">← Volver al portal cliente</a>
+                <span aria-hidden="true">·</span>
+                <a href="pantalla.html">Ver pantalla pública</a>
+            </div>
+        </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase.js"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            const FC = window.FilaCeroSupabase;
+            const form = document.getElementById('form-login');
+            const emailInput = document.getElementById('login-email');
+            const passInput = document.getElementById('login-password');
+            const btnLogin = document.getElementById('btn-login');
+            const errorBox = document.getElementById('login-error');
+            const configBox = document.getElementById('login-alerta-config');
+
+            function mostrarError(msg) {
+                errorBox.textContent = msg;
+                errorBox.classList.remove('hidden');
+            }
+
+            function ocultarError() {
+                errorBox.textContent = '';
+                errorBox.classList.add('hidden');
+            }
+
+            function setCargando(cargando) {
+                btnLogin.disabled = cargando;
+                btnLogin.querySelector('.btn__text').textContent = cargando ? 'Verificando...' : 'Ingresar al panel';
+                btnLogin.querySelector('.btn__spinner').classList.toggle('hidden', !cargando);
+            }
+
+            async function verificarPerfilAdmin(userId) {
+                const { data, error } = await FC.client
+                    .from('admin_profiles')
+                    .select('id, nombre, is_admin')
+                    .eq('id', userId)
+                    .maybeSingle();
+
+                if (error) throw error;
+                return data && data.is_admin === true ? data : null;
+            }
+
+            async function verificarSesionExistente() {
+                if (!FC.estaConfigurado()) {
+                    configBox.classList.remove('hidden');
+                    btnLogin.disabled = true;
+                    return;
+                }
+
+                try {
+                    const { data: { session } } = await FC.client.auth.getSession();
+                    if (session && session.user) {
+                        const perfil = await verificarPerfilAdmin(session.user.id);
+                        if (perfil) {
+                            window.location.replace('admin/index.html');
+                        }
+                    }
+                } catch (_err) {
+                    // Permanecer en login si no hay sesión válida
+                }
+            }
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                ocultarError();
+
+                if (!FC.estaConfigurado()) {
+                    configBox.classList.remove('hidden');
+                    return;
+                }
+
+                const email = emailInput.value.trim();
+                const password = passInput.value;
+
+                if (!email || !password) {
+                    mostrarError('Ingresa tu correo electrónico y contraseña.');
+                    return;
+                }
+
+                setCargando(true);
+                try {
+                    const { data, error } = await FC.client.auth.signInWithPassword({
+                        email,
+                        password
+                    });
+
+                    if (error) throw error;
+                    if (!data || !data.user) {
+                        throw new Error('No se pudo iniciar sesión.');
+                    }
+
+                    const perfil = await verificarPerfilAdmin(data.user.id);
+                    if (!perfil) {
+                        await FC.client.auth.signOut();
+                        mostrarError('Tu cuenta no tiene permisos de administrador asignados en admin_profiles.');
+                        return;
+                    }
+
+                    window.location.replace('admin/index.html');
+                } catch (err) {
+                    mostrarError(FC.traducirError(err));
+                } finally {
+                    setCargando(false);
+                }
+            });
+
+            document.addEventListener('DOMContentLoaded', verificarSesionExistente);
+        })();
+    </script>
+</body>
+</html>

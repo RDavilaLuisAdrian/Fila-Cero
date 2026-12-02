@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0d9488">
+    <title>Fila Cero | Panel de Administrador</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="admin-body">
+    <!-- Pantalla de verificación de sesión antes de mostrar contenido protegido -->
+    <div id="admin-auth-gate" class="auth-gate">
+        <div class="card auth-gate__card">
+            <span class="btn__spinner auth-gate__spinner" aria-hidden="true"></span>
+            <p>Verificando acceso administrativo...</p>
+        </div>
+    </div>
+
+    <div id="admin-app" class="hidden">
+        <!-- Encabezado administrativo -->
+        <header class="topbar admin-topbar">
+            <div class="admin-container topbar__inner">
+                <div class="brand">
+                    <span class="brand__logo" aria-hidden="true">
+                        <svg viewBox="0 0 36 36" width="36" height="36" fill="none">
+                            <rect width="36" height="36" rx="10" fill="currentColor" fill-opacity="0.14"/>
+                            <path d="M11 11h14M11 18h10M11 25h6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+                            <circle cx="24.5" cy="23.5" r="4.5" fill="currentColor"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <p class="brand__title">Fila Cero · Administración</p>
+                        <p id="admin-institucion-nombre" class="brand__slogan">Cargando institución...</p>
+                    </div>
+                </div>
+
+                <div class="admin-topbar__right">
+                    <span class="status-pill status-pill--live">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span>Tiempo real</span>
+                    </span>
+                    <span id="admin-usuario-nombre" class="admin-user-chip">Admin</span>
+                    <a href="../pantalla.html" target="_blank" rel="noopener noreferrer" class="btn btn--sm btn--secondary">
+                        Pantalla TV ↗
+                    </a>
+                    <button type="button" id="btn-cerrar-sesion" class="btn btn--sm btn--ghost">
+                        Cerrar sesión
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="admin-container admin-main">
+            <!-- Alertas operativas -->
+            <div id="admin-alerta" class="alert hidden" role="status" aria-live="polite"></div>
+
+            <!-- =============================================================
+                 BARRA DE CONTROL RÁPIDO: LLAMAR, PAUSAR Y MÓDULOS
+                 ============================================================= -->
+            <section class="card admin-controls-card" aria-labelledby="titulo-controles">
+                <div class="admin-controls">
+                    <div class="admin-controls__primary">
+                        <h1 id="titulo-controles" class="admin-section-title">Control de atención</h1>
+                        <p class="admin-section-sub">Prioridad automática a la cola preferencial cuando no está pausada.</p>
+                        <button type="button" id="btn-llamar-siguiente" class="btn btn--primary btn--lg">
+                            📢 Llamar siguiente turno
+                        </button>
+                    </div>
+
+                    <div class="admin-controls__toggles">
+                        <div class="control-box">
+                            <span class="control-box__label">Cola Preferencial</span>
+                            <button type="button" id="btn-toggle-pref" class="btn btn--sm btn--secondary">
+                                Pausar preferencial
+                            </button>
+                        </div>
+
+                        <div class="control-box">
+                            <span class="control-box__label">Cola General</span>
+                            <button type="button" id="btn-toggle-gen" class="btn btn--sm btn--secondary">
+                                Pausar general
+                            </button>
+                        </div>
+
+                        <div class="control-box">
+                            <span class="control-box__label">Módulos activos</span>
+                            <div class="module-stepper">
+                                <button type="button" id="btn-modulo-menos" class="btn btn--sm btn--ghost" aria-label="Reducir módulos">−</button>
+                                <strong id="lbl-modulos-activos" class="module-stepper__val">3</strong>
+                                <button type="button" id="btn-modulo-mas" class="btn btn--sm btn--ghost" aria-label="Aumentar módulos">+</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- =============================================================
+                 MÓDULOS DE ATENCIÓN
+                 ============================================================= -->
+            <section class="admin-section" aria-labelledby="titulo-modulos">
+                <div class="section-heading">
+                    <h2 id="titulo-modulos" class="admin-section-title">Módulos de atención</h2>
+                    <span id="resumen-modulos" class="section-meta">--</span>
+                </div>
+                <div id="grid-modulos" class="modules-grid"></div>
+            </section>
+
+            <!-- =============================================================
+                 REVISIÓN DE SOLICITUDES PREFERENCIALES (OCR + DOCUMENTO)
+                 ============================================================= -->
+            <section class="admin-section" aria-labelledby="titulo-solicitudes">
+                <div class="section-heading">
+                    <h2 id="titulo-solicitudes" class="admin-section-title">
+                        Solicitudes preferenciales pendientes
+                        <span id="badge-solicitudes-count" class="count-badge">0</span>
+                    </h2>
+                    <span class="section-meta">El OCR orienta la revisión; la decisión final siempre es tuya.</span>
+                </div>
+                <div id="lista-solicitudes" class="requests-grid"></div>
+            </section>
+
+            <!-- =============================================================
+                 COLAS EN TIEMPO REAL (PREFERENCIAL Y GENERAL)
+                 ============================================================= -->
+            <section class="admin-section queues-split" aria-label="Colas en espera">
+                <div class="card queue-panel">
+                    <div class="queue-panel__head">
+                        <div>
+                            <h2 class="admin-section-title">Cola Preferencial</h2>
+                            <span id="estado-cola-pref" class="queue-status-tag queue-status-tag--active">Activa</span>
+                        </div>
+                        <span id="count-cola-pref" class="count-badge count-badge--pref">0</span>
+                    </div>
+                    <div id="lista-cola-pref" class="queue-list"></div>
+                </div>
+
+                <div class="card queue-panel">
+                    <div class="queue-panel__head">
+                        <div>
+                            <h2 class="admin-section-title">Cola General</h2>
+                            <span id="estado-cola-gen" class="queue-status-tag queue-status-tag--active">Activa</span>
+                        </div>
+                        <span id="count-cola-gen" class="count-badge">0</span>
+                    </div>
+                    <div id="lista-cola-gen" class="queue-list"></div>
+                </div>
+            </section>
+
+            <!-- =============================================================
+                 ESTADÍSTICAS DEL DÍA Y GRÁFICOS (CHART.JS)
+                 ============================================================= -->
+            <section class="admin-section" aria-labelledby="titulo-estadisticas">
+                <div class="section-heading">
+                    <h2 id="titulo-estadisticas" class="admin-section-title">Estadísticas de hoy</h2>
+                    <span class="section-meta">Resumen operativo en tiempo real</span>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="card kpi-card">
+                        <span class="kpi-card__label">Turnos atendidos</span>
+                        <strong id="kpi-atendidos" class="kpi-card__value">0</strong>
+                    </div>
+                    <div class="card kpi-card">
+                        <span class="kpi-card__label">En espera ahora</span>
+                        <strong id="kpi-espera" class="kpi-card__value">0</strong>
+                    </div>
+                    <div class="card kpi-card">
+                        <span class="kpi-card__label">Porcentaje preferencial</span>
+                        <strong id="kpi-porcentaje-pref" class="kpi-card__value">0%</strong>
+                    </div>
+                    <div class="card kpi-card">
+                        <span class="kpi-card__label">Tiempo promedio atención</span>
+                        <strong id="kpi-tiempo-promedio" class="kpi-card__value">-- min</strong>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div class="card chart-card">
+                        <h3 class="chart-card__title">Distribución por cola (hoy)</h3>
+                        <div class="chart-wrap">
+                            <canvas id="chart-colas"></canvas>
+                        </div>
+                    </div>
+                    <div class="card chart-card">
+                        <h3 class="chart-card__title">Estado de turnos (hoy)</h3>
+                        <div class="chart-wrap">
+                            <canvas id="chart-estados"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- =============================================================
+                 REGISTRO DE ACCIONES (AUDITORÍA)
+                 ============================================================= -->
+            <section class="admin-section" aria-labelledby="titulo-auditoria">
+                <div class="section-heading">
+                    <h2 id="titulo-auditoria" class="admin-section-title">Registro de acciones</h2>
+                    <span class="section-meta">Últimos 30 eventos registrados</span>
+                </div>
+                <div class="card audit-card">
+                    <div class="table-responsive">
+                        <table class="audit-table">
+                            <thead>
+                                <tr>
+                                    <th>Hora</th>
+                                    <th>Responsable</th>
+                                    <th>Acción</th>
+                                    <th>Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-acciones-body">
+                                <tr>
+                                    <td colspan="4" class="empty-cell">Sin acciones registradas aún.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal para rechazar solicitud preferencial con motivo -->
+    <div id="modal-rechazar" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-rechazar-titulo">
+        <div class="modal__backdrop"></div>
+        <div class="modal__content card">
+            <h3 id="modal-rechazar-titulo" class="card__title">Rechazar solicitud preferencial</h3>
+            <p class="card__subtitle">El ciudadano recibirá este motivo y podrá sacar un turno en la cola general.</p>
+            <div class="form-group" style="margin-top: 1rem;">
+                <label for="input-motivo-rechazo" class="form-label">Motivo del rechazo</label>
+                <textarea
+                    id="input-motivo-rechazo"
+                    class="form-control"
+                    rows="3"
+                    placeholder="Ej. El documento no es legible o no corresponde a la condición indicada."
+                ></textarea>
+            </div>
+            <div class="form-actions">
+                <button type="button" id="btn-cancelar-rechazo" class="btn btn--ghost">Cancelar</button>
+                <button type="button" id="btn-confirmar-rechazo" class="btn btn--danger">Confirmar rechazo</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para ampliar imagen de documento -->
+    <div id="modal-visor-img" class="modal hidden" role="dialog" aria-modal="true" aria-label="Vista ampliada del documento">
+        <div class="modal__backdrop"></div>
+        <div class="modal__content card modal-img-card">
+            <div class="modal-img-card__head">
+                <strong>Documento acreditativo</strong>
+                <button type="button" id="btn-cerrar-visor-img" class="btn btn--sm btn--ghost">Cerrar ✕</button>
+            </div>
+            <img id="visor-img-grande" src="" alt="Documento acreditativo ampliado">
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="../js/supabase.js"></script>
+    <script src="../js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,959 @@
+/**
+ * js/admin.js
+ * Lógica completa del Panel de Administrador de Fila Cero:
+ * - Protección por Supabase Auth + verificación en admin_profiles
+ * - Colas preferencial y general en tiempo real
+ * - Llamado inteligente de turnos (prioridad preferencial) y asignación de módulos
+ * - Pausar/reanudar colas y aumentar/reducir módulos
+ * - Revisión de solicitudes preferenciales con URLs firmadas, OCR y aprobación/rechazo
+ * - Estadísticas del día con gráficos Chart.js
+ * - Registro de acciones administrativas (auditoría)
+ */
+(function (global) {
+    'use strict';
+
+    const FC = global.FilaCeroSupabase;
+
+    const state = {
+        adminUser: null,
+        adminProfile: null,
+        config: null,
+        turnosHoy: [],
+        solicitudesPendientes: [],
+        accionesRecientes: [],
+        signedUrlsCache: new Map(),
+        solicitudRechazoEnCurso: null,
+        canalRealtime: null,
+        chartColas: null,
+        chartEstados: null
+    };
+
+    const dom = {};
+
+    function cacheDOM() {
+        const ids = [
+            'admin-auth-gate', 'admin-app', 'admin-institucion-nombre',
+            'admin-usuario-nombre', 'btn-cerrar-sesion', 'admin-alerta',
+            'btn-llamar-siguiente', 'btn-toggle-pref', 'btn-toggle-gen',
+            'btn-modulo-menos', 'btn-modulo-mas', 'lbl-modulos-activos',
+            'resumen-modulos', 'grid-modulos',
+            'badge-solicitudes-count', 'lista-solicitudes',
+            'estado-cola-pref', 'count-cola-pref', 'lista-cola-pref',
+            'estado-cola-gen', 'count-cola-gen', 'lista-cola-gen',
+            'kpi-atendidos', 'kpi-espera', 'kpi-porcentaje-pref', 'kpi-tiempo-promedio',
+            'chart-colas', 'chart-estados', 'tabla-acciones-body',
+            'modal-rechazar', 'input-motivo-rechazo', 'btn-cancelar-rechazo', 'btn-confirmar-rechazo',
+            'modal-visor-img', 'visor-img-grande', 'btn-cerrar-visor-img'
+        ];
+        ids.forEach((id) => {
+            dom[id] = document.getElementById(id);
+        });
+    }
+
+    // ------------------------------------------------------------------------
+    // Utilidades de fecha, alertas y auditoría
+    // ------------------------------------------------------------------------
+
+    function inicioDelDiaISO() {
+        const ahora = new Date();
+        ahora.setHours(0, 0, 0, 0);
+        return ahora.toISOString();
+    }
+
+    function formatearHora(iso) {
+        if (!iso) return '--';
+        return new Date(iso).toLocaleTimeString('es-PE', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+        });
+    }
+
+    function minutosTranscurridos(iso) {
+        if (!iso) return '0 min';
+        const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+        return `${diff} min`;
+    }
+
+    function mostrarAlerta(mensaje, tipo = 'info') {
+        dom['admin-alerta'].className = `alert alert--${tipo}`;
+        dom['admin-alerta'].textContent = mensaje;
+        dom['admin-alerta'].classList.remove('hidden');
+        global.clearTimeout(state.alertaTimer);
+        state.alertaTimer = global.setTimeout(() => {
+            dom['admin-alerta'].classList.add('hidden');
+        }, 6000);
+    }
+
+    async function registrarAccion(accion, detalle, turnoId = null) {
+        if (!state.adminUser || !state.adminProfile) return;
+        try {
+            await FC.client.from('registro_acciones').insert({
+                admin_id: state.adminUser.id,
+                admin_nombre: state.adminProfile.nombre,
+                accion,
+                detalle,
+                turno_id: turnoId
+            });
+        } catch (err) {
+            console.warn('No se pudo registrar la acción en auditoría:', err);
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Verificación de acceso administrativo
+    // ------------------------------------------------------------------------
+
+    async function verificarAccesoAdmin() {
+        if (!FC.estaConfigurado()) {
+            global.location.replace('../login.html');
+            return false;
+        }
+
+        try {
+            const { data: { session } } = await FC.client.auth.getSession();
+            if (!session || !session.user) {
+                global.location.replace('../login.html');
+                return false;
+            }
+
+            const { data: perfil, error } = await FC.client
+                .from('admin_profiles')
+                .select('id, nombre, is_admin')
+                .eq('id', session.user.id)
+                .maybeSingle();
+
+            if (error || !perfil || !perfil.is_admin) {
+                await FC.client.auth.signOut();
+                global.location.replace('../login.html');
+                return false;
+            }
+
+            state.adminUser = session.user;
+            state.adminProfile = perfil;
+            dom['admin-usuario-nombre'].textContent = perfil.nombre;
+
+            dom['admin-auth-gate'].classList.add('hidden');
+            dom['admin-app'].classList.remove('hidden');
+
+            FC.client.auth.onAuthStateChange((event) => {
+                if (event === 'SIGNED_OUT') {
+                    global.location.replace('../login.html');
+                }
+            });
+
+            return true;
+        } catch (_err) {
+            global.location.replace('../login.html');
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Carga completa de datos desde Supabase
+    // ------------------------------------------------------------------------
+
+    async function cargarTodo() {
+        try {
+            const desde = inicioDelDiaISO();
+
+            const [config, turnosRes, solicitudesRes, accionesRes] = await Promise.all([
+                FC.obtenerConfiguracion(),
+                FC.client
+                    .from('turnos')
+                    .select('*')
+                    .gte('creado_en', desde)
+                    .order('creado_en', { ascending: true }),
+                FC.client
+                    .from('solicitudes_preferenciales')
+                    .select(`
+                        id,
+                        turno_id,
+                        condicion,
+                        documento_url,
+                        texto_ocr,
+                        recomendacion,
+                        estado,
+                        creado_en,
+                        turnos (
+                            id,
+                            codigo,
+                            nombre,
+                            apellidos,
+                            celular,
+                            servicio,
+                            creado_en
+                        )
+                    `)
+                    .eq('estado', 'pendiente')
+                    .order('creado_en', { ascending: true }),
+                FC.client
+                    .from('registro_acciones')
+                    .select('*')
+                    .order('creado_en', { ascending: false })
+                    .limit(30)
+            ]);
+
+            if (turnosRes.error) throw turnosRes.error;
+            if (solicitudesRes.error) throw solicitudesRes.error;
+            if (accionesRes.error) throw accionesRes.error;
+
+            state.config = config;
+            state.turnosHoy = turnosRes.data || [];
+            state.solicitudesPendientes = solicitudesRes.data || [];
+            state.accionesRecientes = accionesRes.data || [];
+
+            await prepararUrlsFirmadas(state.solicitudesPendientes);
+            renderizarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        }
+    }
+
+    async function prepararUrlsFirmadas(solicitudes) {
+        await Promise.all(
+            solicitudes.map(async (sol) => {
+                if (!sol.documento_url || state.signedUrlsCache.has(sol.documento_url)) return;
+                try {
+                    const { data, error } = await FC.client.storage
+                        .from(FC.BUCKET_DOCUMENTOS)
+                        .createSignedUrl(sol.documento_url, 600);
+
+                    if (!error && data && data.signedUrl) {
+                        state.signedUrlsCache.set(sol.documento_url, data.signedUrl);
+                    }
+                } catch (_err) {
+                    // Si falla, la tarjeta mostrará un mensaje de documento no disponible
+                }
+            })
+        );
+    }
+
+    // ------------------------------------------------------------------------
+    // Renderizado de interfaz
+    // ------------------------------------------------------------------------
+
+    function renderizarTodo() {
+        renderizarConfiguracion();
+        renderizarModulos();
+        renderizarSolicitudes();
+        renderizarColas();
+        renderizarEstadisticas();
+        renderizarAuditoria();
+    }
+
+    function renderizarConfiguracion() {
+        if (!state.config) return;
+
+        dom['admin-institucion-nombre'].textContent = state.config.nombre;
+        dom['lbl-modulos-activos'].textContent = state.config.modulos_activos;
+        dom['btn-modulo-menos'].disabled = state.config.modulos_activos <= 1;
+        dom['btn-modulo-mas'].disabled = state.config.modulos_activos >= 20;
+
+        const prefPausada = Boolean(state.config.cola_preferencial_pausada);
+        const genPausada = Boolean(state.config.cola_general_pausada);
+
+        dom['btn-toggle-pref'].textContent = prefPausada ? '▶ Reanudar preferencial' : '⏸ Pausar preferencial';
+        dom['btn-toggle-pref'].className = prefPausada ? 'btn btn--sm btn--primary' : 'btn btn--sm btn--secondary';
+
+        dom['btn-toggle-gen'].textContent = genPausada ? '▶ Reanudar general' : '⏸ Pausar general';
+        dom['btn-toggle-gen'].className = genPausada ? 'btn btn--sm btn--primary' : 'btn btn--sm btn--secondary';
+
+        dom['estado-cola-pref'].textContent = prefPausada ? 'Pausada' : 'Activa';
+        dom['estado-cola-pref'].className = `queue-status-tag ${prefPausada ? 'queue-status-tag--paused' : 'queue-status-tag--active'}`;
+
+        dom['estado-cola-gen'].textContent = genPausada ? 'Pausada' : 'Activa';
+        dom['estado-cola-gen'].className = `queue-status-tag ${genPausada ? 'queue-status-tag--paused' : 'queue-status-tag--active'}`;
+    }
+
+    function obtenerTurnosEnModulos() {
+        return state.turnosHoy.filter((t) => ['llamando', 'atendiendo'].includes(t.estado) && t.modulo !== null);
+    }
+
+    function obtenerModuloLibre() {
+        const total = Number((state.config && state.config.modulos_activos) || 1);
+        const ocupados = new Set(obtenerTurnosEnModulos().map((t) => Number(t.modulo)));
+
+        for (let m = 1; m <= total; m++) {
+            if (!ocupados.has(m)) return m;
+        }
+        return null;
+    }
+
+    function renderizarModulos() {
+        const totalConfigurados = Number((state.config && state.config.modulos_activos) || 1);
+        const enModulos = obtenerTurnosEnModulos();
+        const mapaPorModulo = new Map();
+
+        enModulos.forEach((t) => {
+            mapaPorModulo.set(Number(t.modulo), t);
+        });
+
+        const maxMostrar = Math.max(totalConfigurados, ...[0, ...mapaPorModulo.keys()]);
+        let ocupadosCount = 0;
+        let html = '';
+
+        for (let m = 1; m <= maxMostrar; m++) {
+            const turno = mapaPorModulo.get(m);
+            if (turno) ocupadosCount += 1;
+
+            const esExtra = m > totalConfigurados;
+            const estadoTexto = turno
+                ? (turno.estado === 'llamando' ? 'Llamando' : 'En atención')
+                : 'Disponible';
+
+            html += `
+                <article class="module-card ${turno ? 'module-card--busy' : ''}">
+                    <div class="module-card__head">
+                        <span class="module-card__name">Módulo ${m}${esExtra ? ' (cerrando)' : ''}</span>
+                        <span class="state-badge ${turno ? 'state-badge--llamando' : ''}">${estadoTexto}</span>
+                    </div>
+                    ${
+                        turno
+                            ? `
+                        <div class="module-card__code">${FC.escaparHTML(turno.codigo)}</div>
+                        <p class="module-card__client">${FC.escaparHTML(turno.nombre)} ${FC.escaparHTML(turno.apellidos)}</p>
+                        <p class="module-card__service">${FC.escaparHTML(turno.servicio)} · ${turno.cola === 'preferencial' ? 'Preferencial' : 'General'}</p>
+                        <div class="module-card__actions">
+                            ${
+                                turno.estado === 'llamando'
+                                    ? `<button type="button" class="btn btn--sm btn--secondary" data-accion="atender" data-turno-id="${turno.id}">Iniciar atención</button>`
+                                    : ''
+                            }
+                            <button type="button" class="btn btn--sm btn--primary" data-accion="finalizar" data-turno-id="${turno.id}" data-modulo="${m}">
+                                ✓ Finalizar atención
+                            </button>
+                        </div>
+                    `
+                            : `
+                        <p class="module-card__empty">Módulo libre esperando el siguiente turno.</p>
+                        <div class="module-card__actions">
+                            <button type="button" class="btn btn--sm btn--ghost" data-accion="llamar-aqui" data-modulo="${m}">
+                                Llamar aquí
+                            </button>
+                        </div>
+                    `
+                    }
+                </article>
+            `;
+        }
+
+        dom['grid-modulos'].innerHTML = html;
+        dom['resumen-modulos'].textContent = `${ocupadosCount} ocupado(s) de ${totalConfigurados} activo(s)`;
+    }
+
+    function renderizarSolicitudes() {
+        const pendientes = state.solicitudesPendientes;
+        dom['badge-solicitudes-count'].textContent = String(pendientes.length);
+
+        if (pendientes.length === 0) {
+            dom['lista-solicitudes'].innerHTML =
+                '<div class="empty-state">No hay solicitudes preferenciales pendientes de revisión.</div>';
+            return;
+        }
+
+        const etiquetasRec = {
+            coincide: 'OCR: Coincide',
+            dudoso: 'OCR: Dudoso',
+            no_coincide: 'OCR: No coincide'
+        };
+
+        const html = pendientes
+            .map((sol) => {
+                const t = sol.turnos || {};
+                const condInfo = FC.CONDICIONES_PREFERENCIALES[sol.condicion];
+                const condNombre = condInfo ? condInfo.etiqueta : sol.condicion;
+                const signedUrl = state.signedUrlsCache.get(sol.documento_url) || '';
+                const esPDF = (sol.documento_url || '').toLowerCase().endsWith('.pdf');
+
+                let mediaHtml = '<span class="section-meta">Cargando documento seguro...</span>';
+                if (signedUrl) {
+                    if (esPDF) {
+                        mediaHtml = `
+                            <div class="doc-preview__pdf">
+                                <span>📑 Documento PDF adjunto</span>
+                                <a href="${FC.escaparHTML(signedUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--sm btn--secondary">
+                                    Abrir PDF en nueva pestaña ↗
+                                </a>
+                            </div>
+                        `;
+                    } else {
+                        mediaHtml = `
+                            <img
+                                src="${FC.escaparHTML(signedUrl)}"
+                                alt="Documento de solicitud ${FC.escaparHTML(t.codigo || '')}"
+                                data-ampliar-img="${FC.escaparHTML(signedUrl)}"
+                            >
+                            <span class="section-meta">Clic en la imagen para ampliar</span>
+                        `;
+                    }
+                }
+
+                return `
+                    <article class="request-card">
+                        <div class="request-card__media">${mediaHtml}</div>
+                        <div>
+                            <div class="request-card__meta">
+                                <div>
+                                    <span class="request-card__code">${FC.escaparHTML(t.codigo || '--')}</span>
+                                    <div class="section-meta">Solicitado a las ${formatearHora(sol.creado_en)}</div>
+                                </div>
+                                <span class="rec-badge rec-badge--${FC.escaparHTML(sol.recomendacion)}">
+                                    ${FC.escaparHTML(etiquetasRec[sol.recomendacion] || sol.recomendacion)}
+                                </span>
+                            </div>
+
+                            <div class="request-details">
+                                <div><strong>Ciudadano:</strong> ${FC.escaparHTML(t.nombre || '')} ${FC.escaparHTML(t.apellidos || '')}</div>
+                                <div><strong>Celular:</strong> ${FC.escaparHTML(t.celular || '')}</div>
+                                <div><strong>Servicio:</strong> ${FC.escaparHTML(t.servicio || '')}</div>
+                                <div><strong>Condición:</strong> ${FC.escaparHTML(condNombre)}</div>
+                            </div>
+
+                            <strong>Texto leído por OCR (orientativo):</strong>
+                            <pre class="ocr-text-box">${FC.escaparHTML(sol.texto_ocr || 'Sin texto extraído')}</pre>
+
+                            <div class="request-card__actions">
+                                <button type="button" class="btn btn--sm btn--primary" data-accion="aprobar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}">
+                                    ✓ Aprobar pase preferencial
+                                </button>
+                                <button type="button" class="btn btn--sm btn--danger-outline" data-accion="rechazar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}">
+                                    ✕ Rechazar
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            })
+            .join('');
+
+        dom['lista-solicitudes'].innerHTML = html;
+    }
+
+    function renderizarColas() {
+        const enEsperaPref = state.turnosHoy.filter((t) => t.estado === 'en_espera' && t.cola === 'preferencial');
+        const enEsperaGen = state.turnosHoy.filter((t) => t.estado === 'en_espera' && t.cola === 'general');
+
+        dom['count-cola-pref'].textContent = String(enEsperaPref.length);
+        dom['count-cola-gen'].textContent = String(enEsperaGen.length);
+
+        const renderLista = (items, textoVacio) => {
+            if (items.length === 0) {
+                return `<div class="empty-state">${textoVacio}</div>`;
+            }
+            return items
+                .map(
+                    (t) => `
+                    <div class="queue-item">
+                        <span class="queue-item__code">${FC.escaparHTML(t.codigo)}</span>
+                        <div class="queue-item__info">
+                            <div class="queue-item__name">${FC.escaparHTML(t.nombre)} ${FC.escaparHTML(t.apellidos)}</div>
+                            <div class="queue-item__sub">${FC.escaparHTML(t.servicio)} · ${FC.escaparHTML(t.celular)}</div>
+                        </div>
+                        <span class="queue-item__wait">${minutosTranscurridos(t.creado_en)}</span>
+                    </div>
+                `
+                )
+                .join('');
+        };
+
+        dom['lista-cola-pref'].innerHTML = renderLista(enEsperaPref, 'No hay turnos en cola preferencial.');
+        dom['lista-cola-gen'].innerHTML = renderLista(enEsperaGen, 'No hay turnos en cola general.');
+    }
+
+    function renderizarEstadisticas() {
+        const total = state.turnosHoy.length;
+        const finalizados = state.turnosHoy.filter((t) => t.estado === 'finalizado');
+        const enEspera = state.turnosHoy.filter((t) => t.estado === 'en_espera');
+        const enAtencion = state.turnosHoy.filter((t) => ['llamando', 'atendiendo'].includes(t.estado));
+        const otros = state.turnosHoy.filter((t) => ['cancelado', 'rechazado', 'pendiente_revision'].includes(t.estado));
+
+        const prefTotal = state.turnosHoy.filter((t) => t.cola === 'preferencial').length;
+        const genTotal = total - prefTotal;
+        const pctPref = total > 0 ? Math.round((prefTotal / total) * 100) : 0;
+
+        // Tiempo promedio real entre llamado_en y finalizado_en
+        const duraciones = finalizados
+            .filter((t) => t.llamado_en && t.finalizado_en)
+            .map((t) => Math.max(1, (new Date(t.finalizado_en).getTime() - new Date(t.llamado_en).getTime()) / 60000));
+
+        const promReal = duraciones.length > 0
+            ? (duraciones.reduce((a, b) => a + b, 0) / duraciones.length).toFixed(1)
+            : null;
+
+        dom['kpi-atendidos'].textContent = String(finalizados.length);
+        dom['kpi-espera'].textContent = String(enEspera.length);
+        dom['kpi-porcentaje-pref'].textContent = `${pctPref}%`;
+        dom['kpi-tiempo-promedio'].textContent = promReal ? `${promReal} min` : '-- min';
+
+        actualizarGraficos({
+            prefTotal,
+            genTotal,
+            enEsperaCount: enEspera.length,
+            enAtencionCount: enAtencion.length,
+            finalizadosCount: finalizados.length,
+            otrosCount: otros.length
+        });
+    }
+
+    function actualizarGraficos(metricas) {
+        if (!global.Chart) return;
+
+        // Gráfico 1: Distribución por cola
+        if (state.chartColas) {
+            state.chartColas.data.datasets[0].data = [metricas.prefTotal, metricas.genTotal];
+            state.chartColas.update();
+        } else if (dom['chart-colas']) {
+            state.chartColas = new global.Chart(dom['chart-colas'], {
+                type: 'doughnut',
+                data: {
+                    labels: ['Preferencial', 'General'],
+                    datasets: [
+                        {
+                            data: [metricas.prefTotal, metricas.genTotal],
+                            backgroundColor: ['#0d9488', '#94a3b8'],
+                            borderWidth: 2,
+                            borderColor: '#ffffff'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+        }
+
+        // Gráfico 2: Estado de los turnos
+        const valoresEstados = [
+            metricas.enEsperaCount,
+            metricas.enAtencionCount,
+            metricas.finalizadosCount,
+            metricas.otrosCount
+        ];
+
+        if (state.chartEstados) {
+            state.chartEstados.data.datasets[0].data = valoresEstados;
+            state.chartEstados.update();
+        } else if (dom['chart-estados']) {
+            state.chartEstados = new global.Chart(dom['chart-estados'], {
+                type: 'bar',
+                data: {
+                    labels: ['En espera', 'En atención', 'Finalizados', 'Rev./Canc./Rech.'],
+                    datasets: [
+                        {
+                            label: 'Turnos',
+                            data: valoresEstados,
+                            backgroundColor: ['#0284c7', '#0d9488', '#059669', '#d97706'],
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { precision: 0 }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    function renderizarAuditoria() {
+        const acciones = state.accionesRecientes;
+        if (acciones.length === 0) {
+            dom['tabla-acciones-body'].innerHTML =
+                '<tr><td colspan="4" class="empty-cell">Sin acciones registradas aún.</td></tr>';
+            return;
+        }
+
+        dom['tabla-acciones-body'].innerHTML = acciones
+            .map(
+                (a) => `
+                <tr>
+                    <td>${formatearHora(a.creado_en)}</td>
+                    <td><strong>${FC.escaparHTML(a.admin_nombre)}</strong></td>
+                    <td><code>${FC.escaparHTML(a.accion)}</code></td>
+                    <td>${FC.escaparHTML(a.detalle || '')}</td>
+                </tr>
+            `
+            )
+            .join('');
+    }
+
+    // ------------------------------------------------------------------------
+    // Acciones operativas del administrador
+    // ------------------------------------------------------------------------
+
+    async function llamarSiguienteTurno(moduloForzado = null) {
+        if (!state.config) return;
+
+        const moduloDestino = moduloForzado || obtenerModuloLibre();
+        if (!moduloDestino) {
+            mostrarAlerta(
+                'Todos los módulos activos están ocupados. Finaliza una atención o aumenta la cantidad de módulos.',
+                'warning'
+            );
+            return;
+        }
+
+        const prefPausada = Boolean(state.config.cola_preferencial_pausada);
+        const genPausada = Boolean(state.config.cola_general_pausada);
+
+        const prefPendientes = prefPausada
+            ? []
+            : state.turnosHoy.filter((t) => t.estado === 'en_espera' && t.cola === 'preferencial');
+
+        const genPendientes = genPausada
+            ? []
+            : state.turnosHoy.filter((t) => t.estado === 'en_espera' && t.cola === 'general');
+
+        const siguiente = prefPendientes[0] || genPendientes[0];
+
+        if (!siguiente) {
+            const msg = prefPausada && genPausada
+                ? 'Ambas colas están pausadas.'
+                : 'No hay turnos en espera disponibles para llamar.';
+            mostrarAlerta(msg, 'info');
+            return;
+        }
+
+        dom['btn-llamar-siguiente'].disabled = true;
+        try {
+            const { data, error } = await FC.client
+                .from('turnos')
+                .update({
+                    estado: 'llamando',
+                    modulo: moduloDestino,
+                    llamado_en: new Date().toISOString()
+                })
+                .eq('id', siguiente.id)
+                .eq('estado', 'en_espera')
+                .select()
+                .maybeSingle();
+
+            if (error) throw error;
+            if (!data) {
+                mostrarAlerta('El turno ya fue tomado por otro módulo. Actualizando...', 'warning');
+                await cargarTodo();
+                return;
+            }
+
+            await registrarAccion(
+                'LLAMAR_TURNO',
+                `Turno ${siguiente.codigo} (${siguiente.cola}) asignado al Módulo ${moduloDestino}`,
+                siguiente.id
+            );
+
+            mostrarAlerta(`Llamando al turno ${siguiente.codigo} en el Módulo ${moduloDestino}.`, 'success');
+            await cargarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        } finally {
+            dom['btn-llamar-siguiente'].disabled = false;
+        }
+    }
+
+    async function cambiarEstadoTurnoModulo(turnoId, nuevoEstado, moduloNumero) {
+        try {
+            const payload = { estado: nuevoEstado };
+            if (nuevoEstado === 'finalizado') {
+                payload.finalizado_en = new Date().toISOString();
+            }
+
+            const { data, error } = await FC.client
+                .from('turnos')
+                .update(payload)
+                .eq('id', turnoId)
+                .select()
+                .maybeSingle();
+
+            if (error) throw error;
+
+            if (nuevoEstado === 'finalizado' && data) {
+                await registrarAccion(
+                    'FINALIZAR_ATENCION',
+                    `Finalizó atención del turno ${data.codigo} en Módulo ${moduloNumero}`,
+                    turnoId
+                );
+                mostrarAlerta(`Módulo ${moduloNumero} liberado (${data.codigo} finalizado).`, 'success');
+            }
+
+            await cargarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        }
+    }
+
+    async function alternarPausaCola(cola) {
+        if (!state.config) return;
+        const esPref = cola === 'preferencial';
+        const nuevoValor = esPref
+            ? !state.config.cola_preferencial_pausada
+            : !state.config.cola_general_pausada;
+
+        const campo = esPref ? 'cola_preferencial_pausada' : 'cola_general_pausada';
+
+        try {
+            const { error } = await FC.client
+                .from('configuracion_institucion')
+                .update({
+                    [campo]: nuevoValor,
+                    actualizado_en: new Date().toISOString()
+                })
+                .eq('id', 1);
+
+            if (error) throw error;
+
+            await registrarAccion(
+                nuevoValor ? 'PAUSAR_COLA' : 'REANUDAR_COLA',
+                `Cola ${cola} ${nuevoValor ? 'pausada' : 'reanudada'}`
+            );
+
+            await cargarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        }
+    }
+
+    async function cambiarCantidadModulos(delta) {
+        if (!state.config) return;
+        const nuevoTotal = Math.min(20, Math.max(1, Number(state.config.modulos_activos) + delta));
+        if (nuevoTotal === state.config.modulos_activos) return;
+
+        try {
+            const { error } = await FC.client
+                .from('configuracion_institucion')
+                .update({
+                    modulos_activos: nuevoTotal,
+                    actualizado_en: new Date().toISOString()
+                })
+                .eq('id', 1);
+
+            if (error) throw error;
+
+            await registrarAccion(
+                'ACTUALIZAR_MODULOS',
+                `Cantidad de módulos activos ajustada a ${nuevoTotal}`
+            );
+
+            await cargarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        }
+    }
+
+    async function aprobarSolicitud(solId, turnoId) {
+        try {
+            const ahora = new Date().toISOString();
+
+            const { error: errSol } = await FC.client
+                .from('solicitudes_preferenciales')
+                .update({
+                    estado: 'aprobado',
+                    revisado_por: state.adminUser.id,
+                    revisado_en: ahora
+                })
+                .eq('id', solId)
+                .eq('estado', 'pendiente');
+
+            if (errSol) throw errSol;
+
+            const { data: turnoAct, error: errTurno } = await FC.client
+                .from('turnos')
+                .update({ estado: 'en_espera' })
+                .eq('id', turnoId)
+                .eq('estado', 'pendiente_revision')
+                .select()
+                .maybeSingle();
+
+            if (errTurno) throw errTurno;
+
+            await registrarAccion(
+                'APROBAR_PREFERENCIAL',
+                `Solicitud preferencial aprobada para turno ${turnoAct ? turnoAct.codigo : turnoId}`,
+                turnoId
+            );
+
+            mostrarAlerta('Solicitud aprobada. El turno ingresó a la cola preferencial.', 'success');
+            await cargarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        }
+    }
+
+    function abrirModalRechazo(solId, turnoId) {
+        state.solicitudRechazoEnCurso = { solId, turnoId };
+        dom['input-motivo-rechazo'].value = '';
+        dom['modal-rechazar'].classList.remove('hidden');
+        dom['input-motivo-rechazo'].focus();
+    }
+
+    function cerrarModalRechazo() {
+        state.solicitudRechazoEnCurso = null;
+        dom['modal-rechazar'].classList.add('hidden');
+    }
+
+    async function confirmarRechazoSolicitud() {
+        if (!state.solicitudRechazoEnCurso) return;
+        const { solId, turnoId } = state.solicitudRechazoEnCurso;
+        const motivo =
+            dom['input-motivo-rechazo'].value.trim() ||
+            'El documento adjunto no acredita la condición preferencial seleccionada.';
+
+        dom['btn-confirmar-rechazo'].disabled = true;
+
+        try {
+            const ahora = new Date().toISOString();
+
+            const { error: errSol } = await FC.client
+                .from('solicitudes_preferenciales')
+                .update({
+                    estado: 'rechazado',
+                    motivo_rechazo: motivo,
+                    revisado_por: state.adminUser.id,
+                    revisado_en: ahora
+                })
+                .eq('id', solId);
+
+            if (errSol) throw errSol;
+
+            const { data: turnoAct, error: errTurno } = await FC.client
+                .from('turnos')
+                .update({
+                    estado: 'rechazado',
+                    finalizado_en: ahora
+                })
+                .eq('id', turnoId)
+                .select()
+                .maybeSingle();
+
+            if (errTurno) throw errTurno;
+
+            await registrarAccion(
+                'RECHAZAR_PREFERENCIAL',
+                `Solicitud rechazada (${turnoAct ? turnoAct.codigo : turnoId}): ${motivo}`,
+                turnoId
+            );
+
+            cerrarModalRechazo();
+            mostrarAlerta('Solicitud rechazada. Se notificó al ciudadano en su pantalla.', 'info');
+            await cargarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        } finally {
+            dom['btn-confirmar-rechazo'].disabled = false;
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Realtime y eventos
+    // ------------------------------------------------------------------------
+
+    function suscribirRealtimeAdmin() {
+        if (state.canalRealtime) {
+            FC.client.removeChannel(state.canalRealtime);
+        }
+
+        state.canalRealtime = FC.client
+            .channel('admin-panel-realtime')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'turnos' }, () => cargarTodo())
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'solicitudes_preferenciales' }, () => cargarTodo())
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'configuracion_institucion' }, () => cargarTodo())
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'registro_acciones' }, () => cargarTodo())
+            .subscribe();
+    }
+
+    function enlazarEventos() {
+        dom['btn-cerrar-sesion'].addEventListener('click', async () => {
+            await FC.client.auth.signOut();
+            global.location.replace('../login.html');
+        });
+
+        dom['btn-llamar-siguiente'].addEventListener('click', () => llamarSiguienteTurno(null));
+        dom['btn-toggle-pref'].addEventListener('click', () => alternarPausaCola('preferencial'));
+        dom['btn-toggle-gen'].addEventListener('click', () => alternarPausaCola('general'));
+        dom['btn-modulo-menos'].addEventListener('click', () => cambiarCantidadModulos(-1));
+        dom['btn-modulo-mas'].addEventListener('click', () => cambiarCantidadModulos(1));
+
+        // Delegación de eventos en módulos
+        dom['grid-modulos'].addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-accion]');
+            if (!btn) return;
+            const accion = btn.getAttribute('data-accion');
+            const turnoId = btn.getAttribute('data-turno-id');
+            const modulo = Number(btn.getAttribute('data-modulo'));
+
+            if (accion === 'atender') {
+                cambiarEstadoTurnoModulo(turnoId, 'atendiendo', modulo);
+            } else if (accion === 'finalizar') {
+                cambiarEstadoTurnoModulo(turnoId, 'finalizado', modulo);
+            } else if (accion === 'llamar-aqui') {
+                llamarSiguienteTurno(modulo);
+            }
+        });
+
+        // Delegación de eventos en solicitudes preferenciales
+        dom['lista-solicitudes'].addEventListener('click', (e) => {
+            const img = e.target.closest('img[data-ampliar-img]');
+            if (img) {
+                dom['visor-img-grande'].src = img.getAttribute('data-ampliar-img');
+                dom['modal-visor-img'].classList.remove('hidden');
+                return;
+            }
+
+            const btn = e.target.closest('button[data-accion]');
+            if (!btn) return;
+            const accion = btn.getAttribute('data-accion');
+            const solId = btn.getAttribute('data-sol-id');
+            const turnoId = btn.getAttribute('data-turno-id');
+
+            if (accion === 'aprobar-sol') {
+                btn.disabled = true;
+                aprobarSolicitud(solId, turnoId);
+            } else if (accion === 'rechazar-sol') {
+                abrirModalRechazo(solId, turnoId);
+            }
+        });
+
+        dom['btn-cancelar-rechazo'].addEventListener('click', cerrarModalRechazo);
+        dom['btn-confirmar-rechazo'].addEventListener('click', confirmarRechazoSolicitud);
+        dom['btn-cerrar-visor-img'].addEventListener('click', () => {
+            dom['modal-visor-img'].classList.add('hidden');
+        });
+
+        [dom['modal-rechazar'], dom['modal-visor-img']].forEach((modal) => {
+            const backdrop = modal.querySelector('.modal__backdrop');
+            if (backdrop) {
+                backdrop.addEventListener('click', () => modal.classList.add('hidden'));
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                cerrarModalRechazo();
+                dom['modal-visor-img'].classList.add('hidden');
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        cacheDOM();
+        const autorizado = await verificarAccesoAdmin();
+        if (!autorizado) return;
+
+        enlazarEventos();
+        await cargarTodo();
+        suscribirRealtimeAdmin();
+    });
+})(window);

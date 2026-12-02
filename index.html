@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0d9488">
+    <meta name="description" content="Fila Cero: menos espera, más tiempo para ti. Sistema digital de gestión de turnos.">
+    <title>Fila Cero | Turnos Virtuales</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <a class="skip-link" href="#contenido-principal">Ir al contenido principal</a>
+
+    <!-- Encabezado institucional -->
+    <header class="topbar">
+        <div class="container topbar__inner">
+            <div class="brand">
+                <span class="brand__logo" aria-hidden="true">
+                    <svg viewBox="0 0 36 36" width="36" height="36" fill="none">
+                        <rect width="36" height="36" rx="10" fill="currentColor" fill-opacity="0.14"/>
+                        <path d="M11 11h14M11 18h10M11 25h6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+                        <circle cx="24.5" cy="23.5" r="4.5" fill="currentColor"/>
+                    </svg>
+                </span>
+                <div>
+                    <p class="brand__title">Fila Cero</p>
+                    <p class="brand__slogan">menos espera, más tiempo para ti</p>
+                </div>
+            </div>
+
+            <div class="topbar__actions">
+                <span id="badge-institucion-estado" class="status-pill status-pill--live">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span>En línea</span>
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main id="contenido-principal" class="container main-shell">
+        <!-- Aviso automático si faltan claves de Supabase -->
+        <div id="alerta-config" class="alert alert--warning hidden" role="alert">
+            <strong>Configuración pendiente:</strong> Actualiza <code>TU_SUPABASE_URL</code> y <code>TU_SUPABASE_ANON_KEY</code> en <code>js/supabase.js</code> para conectar con la base de datos.
+        </div>
+
+        <!-- Alertas globales dinámicas -->
+        <div id="alerta-global" class="alert hidden" role="status" aria-live="polite"></div>
+
+        <!-- Indicador de progreso (pasos 1 a 4) -->
+        <nav class="stepper" aria-label="Progreso de solicitud de turno">
+            <ol class="stepper__list">
+                <li class="stepper__item is-active" data-step="1">
+                    <span class="stepper__num">1</span>
+                    <span class="stepper__label">Inicio</span>
+                </li>
+                <li class="stepper__item" data-step="2">
+                    <span class="stepper__num">2</span>
+                    <span class="stepper__label">Tus datos</span>
+                </li>
+                <li class="stepper__item" data-step="3">
+                    <span class="stepper__num">3</span>
+                    <span class="stepper__label">Cola</span>
+                </li>
+                <li class="stepper__item" data-step="4">
+                    <span class="stepper__num">4</span>
+                    <span class="stepper__label">Tu turno</span>
+                </li>
+            </ol>
+        </nav>
+
+        <!-- =================================================================
+             PASO 1: PANTALLA DE BIENVENIDA (escaneo QR)
+             ================================================================= -->
+        <section id="paso-1" class="card view-section" aria-labelledby="titulo-bienvenida">
+            <div class="welcome-hero">
+                <span class="eyebrow">Atención digital sin filas físicas</span>
+                <h1 id="titulo-bienvenida" class="welcome-hero__title">
+                    <span id="institucion-nombre">Centro de Atención Integral Fila Cero</span>
+                </h1>
+                <p id="institucion-subtitulo" class="welcome-hero__subtitle">
+                    Escaneaste el código QR de ingreso. Sigue los pasos desde tu celular y te avisaremos cuando sea tu turno.
+                </p>
+
+                <div class="info-grid" aria-label="Estado actual de atención">
+                    <div class="info-tile">
+                        <span class="info-tile__label">Módulos activos</span>
+                        <strong id="info-modulos" class="info-tile__value">--</strong>
+                    </div>
+                    <div class="info-tile">
+                        <span class="info-tile__label">Tiempo promedio</span>
+                        <strong id="info-tiempo-prom" class="info-tile__value">-- min</strong>
+                    </div>
+                    <div class="info-tile">
+                        <span class="info-tile__label">En espera ahora</span>
+                        <strong id="info-total-espera" class="info-tile__value">--</strong>
+                    </div>
+                </div>
+
+                <!-- Aviso si alguna cola está pausada -->
+                <div id="aviso-colas-pausadas" class="alert alert--info hidden" role="status"></div>
+
+                <!-- Acceso directo si ya existe un turno guardado en este dispositivo -->
+                <div id="bloque-turno-guardado" class="saved-turn-box hidden">
+                    <p>Tienes un turno activo guardado en este navegador (<strong id="saved-turn-code">--</strong>).</p>
+                    <button type="button" id="btn-recuperar-turno" class="btn btn--secondary btn--full">
+                        Ver el estado de mi turno
+                    </button>
+                </div>
+
+                <div class="welcome-hero__cta">
+                    <button type="button" id="btn-iniciar-turno" class="btn btn--primary btn--lg btn--full">
+                        Sacar turno ahora
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             PASO 2: FORMULARIO DE REGISTRO
+             ================================================================= -->
+        <section id="paso-2" class="card view-section hidden" aria-labelledby="titulo-registro">
+            <div class="card__header">
+                <h2 id="titulo-registro" class="card__title">Ingresa tus datos</h2>
+                <p class="card__subtitle">Usaremos esta información para llamarte y evitar turnos duplicados.</p>
+            </div>
+
+            <form id="form-datos-cliente" novalidate>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="input-nombres" class="form-label">Nombres <span class="required">*</span></label>
+                        <input
+                            type="text"
+                            id="input-nombres"
+                            name="nombres"
+                            class="form-control"
+                            placeholder="Ej. María Elena"
+                            autocomplete="given-name"
+                            minlength="2"
+                            maxlength="60"
+                            required
+                        >
+                        <p class="form-error" id="error-nombres" aria-live="polite"></p>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="input-apellidos" class="form-label">Apellidos <span class="required">*</span></label>
+                        <input
+                            type="text"
+                            id="input-apellidos"
+                            name="apellidos"
+                            class="form-control"
+                            placeholder="Ej. Quispe Paredes"
+                            autocomplete="family-name"
+                            minlength="2"
+                            maxlength="80"
+                            required
+                        >
+                        <p class="form-error" id="error-apellidos" aria-live="polite"></p>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="input-celular" class="form-label">Número de celular (9 dígitos) <span class="required">*</span></label>
+                    <input
+                        type="tel"
+                        id="input-celular"
+                        name="celular"
+                        class="form-control"
+                        placeholder="Ej. 987654321"
+                        inputmode="numeric"
+                        pattern="[0-9]{9}"
+                        maxlength="9"
+                        autocomplete="tel-national"
+                        required
+                    >
+                    <p class="form-hint">Solo puedes mantener un turno activo por cada tipo de atención con este número.</p>
+                    <p class="form-error" id="error-celular" aria-live="polite"></p>
+                </div>
+
+                <div class="form-group">
+                    <label for="select-servicio" class="form-label">Tipo de atención <span class="required">*</span></label>
+                    <select id="select-servicio" name="servicio" class="form-control" required>
+                        <option value="">Cargando servicios disponibles...</option>
+                    </select>
+                    <p class="form-error" id="error-servicio" aria-live="polite"></p>
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" id="btn-volver-paso-1" class="btn btn--ghost">Volver</button>
+                    <button type="submit" class="btn btn--primary">Continuar</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- =================================================================
+             PASO 3: ELECCIÓN DE COLA Y VALIDACIÓN PREFERENCIAL
+             ================================================================= -->
+        <section id="paso-3" class="card view-section hidden" aria-labelledby="titulo-cola">
+            <div class="card__header">
+                <h2 id="titulo-cola" class="card__title">Elige tu tipo de cola</h2>
+                <p class="card__subtitle">Selecciona atención general o preferencial si cuentas con una condición prioritaria.</p>
+            </div>
+
+            <form id="form-cola-cliente" novalidate>
+                <fieldset class="queue-fieldset">
+                    <legend class="sr-only">Tipo de cola de atención</legend>
+
+                    <div class="queue-options">
+                        <label class="queue-card" for="cola-general">
+                            <input type="radio" id="cola-general" name="cola" value="general" checked>
+                            <div class="queue-card__body">
+                                <div class="queue-card__top">
+                                    <span class="queue-card__badge queue-card__badge--general">G</span>
+                                    <div>
+                                        <strong class="queue-card__title">Cola General</strong>
+                                        <span class="queue-card__meta">Orden estándar de llegada</span>
+                                    </div>
+                                </div>
+                                <p class="queue-card__desc">
+                                    Tu turno ingresa inmediatamente a la fila de espera sin necesidad de documentos adicionales.
+                                </p>
+                            </div>
+                        </label>
+
+                        <label class="queue-card" for="cola-preferencial">
+                            <input type="radio" id="cola-preferencial" name="cola" value="preferencial">
+                            <div class="queue-card__body">
+                                <div class="queue-card__top">
+                                    <span class="queue-card__badge queue-card__badge--pref">P</span>
+                                    <div>
+                                        <strong class="queue-card__title">Cola Preferencial</strong>
+                                        <span class="queue-card__meta">Atención prioritaria</span>
+                                    </div>
+                                </div>
+                                <p class="queue-card__desc">
+                                    Para adultos mayores, mujeres embarazadas, personas con discapacidad u otra condición acreditada.
+                                </p>
+                            </div>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <!-- Panel condicional para Cola Preferencial -->
+                <div id="panel-preferencial" class="preferential-box hidden">
+                    <h3 class="preferential-box__title">Acreditación de atención preferencial</h3>
+
+                    <div class="form-group">
+                        <label for="select-condicion" class="form-label">Condición prioritaria <span class="required">*</span></label>
+                        <select id="select-condicion" name="condicion" class="form-control">
+                            <option value="">Selecciona una condición...</option>
+                            <option value="embarazada">Mujer embarazada</option>
+                            <option value="discapacidad">Persona con discapacidad</option>
+                            <option value="adulto_mayor">Adulto mayor (60+ años)</option>
+                            <option value="otra_condicion">Otra condición médica prioritaria</option>
+                        </select>
+                        <p class="form-error" id="error-condicion" aria-live="polite"></p>
+                    </div>
+
+                    <!-- Texto dinámico según condición -->
+                    <div id="instruccion-documento" class="doc-instruction hidden" aria-live="polite">
+                        <p id="instruccion-documento-texto"></p>
+                    </div>
+
+                    <!-- Aviso obligatorio de privacidad -->
+                    <div class="privacy-notice" role="note">
+                        <strong>Privacidad y respeto:</strong> Sube únicamente el documento acreditativo. <strong>Nunca subas fotos de tu persona ni de tu cuerpo.</strong>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="input-documento" class="form-label">
+                            Documento acreditativo (imagen JPG/PNG/WebP o PDF, máx. 5 MB) <span class="required">*</span>
+                        </label>
+                        <label class="file-dropzone" for="input-documento" id="dropzone-documento">
+                            <input
+                                type="file"
+                                id="input-documento"
+                                name="documento"
+                                accept="image/jpeg,image/png,image/webp,application/pdf"
+                                class="sr-only"
+                            >
+                            <span class="file-dropzone__icon" aria-hidden="true">📄</span>
+                            <span class="file-dropzone__text">Toca aquí para seleccionar o tomar foto del documento</span>
+                            <span id="archivo-seleccionado" class="file-dropzone__filename">Ningún archivo seleccionado</span>
+                        </label>
+                        <p class="form-error" id="error-documento" aria-live="polite"></p>
+                    </div>
+
+                    <!-- Previsualización segura del documento -->
+                    <div id="preview-documento" class="doc-preview hidden">
+                        <img id="preview-imagen" alt="Vista previa del documento adjunto" class="hidden">
+                        <div id="preview-pdf" class="doc-preview__pdf hidden">
+                            <span>📑 Documento PDF listo para enviar</span>
+                            <strong id="preview-pdf-nombre"></strong>
+                        </div>
+                    </div>
+
+                    <!-- Progreso del análisis OCR en navegador -->
+                    <div id="ocr-progreso" class="ocr-status hidden" aria-live="polite">
+                        <div class="ocr-status__bar">
+                            <div id="ocr-barra-fill" class="ocr-status__fill" style="width: 0%"></div>
+                        </div>
+                        <p id="ocr-estado-texto" class="ocr-status__text">Analizando documento en tu navegador...</p>
+                    </div>
+
+                    <p class="form-hint">
+                        Tu solicitud pasará brevemente por revisión del personal encargado antes de confirmar el pase prioritario.
+                    </p>
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" id="btn-volver-paso-2" class="btn btn--ghost">Volver</button>
+                    <button type="submit" id="btn-confirmar-turno" class="btn btn--primary">
+                        <span class="btn__text">Confirmar y sacar turno</span>
+                        <span class="btn__spinner hidden" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- =================================================================
+             PASO 4: VISTA EN VIVO DEL TURNO (completado en cliente.js)
+             ================================================================= -->
+        <section id="paso-4" class="card view-section hidden" aria-labelledby="titulo-mi-turno">
+            <div class="ticket-header">
+                <div>
+                    <span class="status-pill status-pill--live">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span>Actualización en vivo</span>
+                    </span>
+                    <h2 id="titulo-mi-turno" class="sr-only">Estado de tu turno</h2>
+                </div>
+                <button type="button" id="btn-activar-sonido" class="btn btn--sm btn--ghost">
+                    🔔 Activar sonido
+                </button>
+            </div>
+
+            <!-- Alerta de proximidad o llamado a módulo -->
+            <div id="alerta-llamado-turno" class="call-banner hidden" role="alert" aria-live="assertive"></div>
+
+            <!-- Tarjeta tipo pase digital -->
+            <div class="ticket-card">
+                <div class="ticket-card__top">
+                    <span id="ticket-cola-badge" class="queue-badge">--</span>
+                    <span id="ticket-estado-badge" class="state-badge">--</span>
+                </div>
+
+                <div class="ticket-card__code-wrap">
+                    <span class="ticket-card__label">Tu código de turno</span>
+                    <strong id="ticket-codigo" class="ticket-card__code">--</strong>
+                    <p id="ticket-titular" class="ticket-card__holder">--</p>
+                    <p id="ticket-servicio" class="ticket-card__service">--</p>
+                </div>
+
+                <div class="ticket-card__metrics">
+                    <div class="ticket-metric">
+                        <span class="ticket-metric__label">Turnos delante de ti</span>
+                        <strong id="ticket-posicion" class="ticket-metric__value">--</strong>
+                    </div>
+                    <div class="ticket-metric">
+                        <span class="ticket-metric__label">Espera estimada</span>
+                        <strong id="ticket-tiempo" class="ticket-metric__value">--</strong>
+                    </div>
+                    <div class="ticket-metric">
+                        <span class="ticket-metric__label">Módulo asignado</span>
+                        <strong id="ticket-modulo" class="ticket-metric__value">--</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel alternativo si la solicitud preferencial es rechazada -->
+            <div id="panel-rechazo-preferencial" class="alert alert--warning hidden" role="region" aria-label="Opciones ante solicitud preferencial rechazada">
+                <p><strong>Tu solicitud preferencial no pudo ser validada.</strong></p>
+                <p id="motivo-rechazo-texto">Puedes sacar un turno en la cola general o acercarte a ventanilla para verificación presencial.</p>
+                <div class="alert__actions">
+                    <button type="button" id="btn-pasar-general" class="btn btn--primary btn--sm">
+                        Sacar turno en cola general
+                    </button>
+                </div>
+            </div>
+
+            <div class="ticket-actions">
+                <button type="button" id="btn-cancelar-turno" class="btn btn--danger-outline hidden">
+                    Cancelar mi turno
+                </button>
+                <button type="button" id="btn-nuevo-turno" class="btn btn--primary hidden">
+                    Sacar un nuevo turno
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer container">
+        <p><strong>Fila Cero</strong>: menos espera, más tiempo para ti.</p>
+        <nav class="footer__links" aria-label="Accesos del sistema">
+            <a href="pantalla.html">Pantalla pública</a>
+            <span aria-hidden="true">·</span>
+            <a href="login.html">Acceso personal</a>
+        </nav>
+    </footer>
+
+    <!-- Modal accesible de confirmación de cancelación -->
+    <div id="modal-cancelar" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-cancelar-titulo">
+        <div class="modal__backdrop"></div>
+        <div class="modal__content card">
+            <h3 id="modal-cancelar-titulo" class="card__title">¿Cancelar tu turno?</h3>
+            <p class="card__subtitle">Perderás tu lugar actual en la fila y deberás sacar un código nuevo si deseas atención.</p>
+            <div class="form-actions">
+                <button type="button" id="btn-cerrar-modal-cancelar" class="btn btn--ghost">Mantener turno</button>
+                <button type="button" id="btn-confirmar-cancelar" class="btn btn--danger">Sí, cancelar turno</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dependencias por CDN (sin frameworks, compatible con GitHub Pages) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="js/supabase.js"></script>
+    <script src="js/ocr.js"></script>
+    <script src="js/cliente.js"></script>
+</body>
+</html>

@@ -1,0 +1,271 @@
+/* ============================================================================
+   FILA CERO - Pantalla Pública tipo TV (solo lectura)
+   ============================================================================ */
+
+.tv-body {
+    background: #eef6f6;
+    color: var(--color-text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.tv-header {
+    background: linear-gradient(135deg, var(--color-primary-dark), var(--color-primary));
+    color: #ffffff;
+    padding: 1rem 1.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    box-shadow: 0 4px 18px rgba(15, 118, 110, 0.25);
+}
+
+.tv-header__brand {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.tv-header__title {
+    margin: 0;
+    font-size: clamp(1.25rem, 2.5vw, 1.9rem);
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.tv-header__slogan {
+    margin: 0.15rem 0 0;
+    font-size: clamp(0.82rem, 1.3vw, 1rem);
+    opacity: 0.92;
+}
+
+.tv-header__right {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+    flex-wrap: wrap;
+}
+
+.tv-audio-btn {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.tv-audio-btn:hover {
+    background: rgba(255, 255, 255, 0.26);
+}
+
+.tv-clock {
+    text-align: right;
+}
+
+.tv-clock strong {
+    display: block;
+    font-size: clamp(1.35rem, 2.4vw, 2rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05;
+}
+
+.tv-clock span {
+    font-size: 0.85rem;
+    opacity: 0.9;
+    text-transform: capitalize;
+}
+
+.tv-pause-banner {
+    background: var(--color-warning-bg);
+    color: #92400e;
+    border-bottom: 2px solid #fde68a;
+    text-align: center;
+    padding: 0.6rem 1rem;
+    font-weight: 700;
+    font-size: 1rem;
+}
+
+.tv-main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    padding: 1.25rem 1.5rem;
+}
+
+.tv-panel {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-direction: column;
+}
+
+.tv-panel__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 2px solid var(--color-primary-soft);
+    margin-bottom: 1rem;
+}
+
+.tv-panel__head h2 {
+    margin: 0;
+    font-size: clamp(1.1rem, 1.8vw, 1.45rem);
+    color: var(--color-primary-dark);
+}
+
+.tv-calling-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+    align-content: start;
+}
+
+.tv-call-card {
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 1.2rem;
+    background: var(--color-surface-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    text-align: center;
+}
+
+.tv-call-card--active {
+    border-color: var(--color-primary);
+    background: linear-gradient(180deg, var(--color-primary-soft) 0%, #ffffff 55%);
+    box-shadow: 0 10px 25px rgba(13, 148, 136, 0.16);
+    animation: tv-flash 1.6s ease-in-out 2;
+}
+
+@keyframes tv-flash {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.02); }
+}
+
+.tv-call-card__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.tv-call-card__queue {
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #1e293b;
+}
+
+.tv-call-card__queue--pref {
+    background: var(--color-primary);
+    color: #fff;
+}
+
+.tv-call-card__state {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--color-primary-dark);
+}
+
+.tv-call-card__code {
+    font-size: clamp(2.8rem, 5vw, 4.1rem);
+    font-weight: 900;
+    line-height: 1;
+    color: var(--color-primary-dark);
+    margin-block: 0.35rem;
+    letter-spacing: -0.02em;
+}
+
+.tv-call-card__module {
+    display: inline-block;
+    align-self: center;
+    background: var(--color-primary-dark);
+    color: #ffffff;
+    font-size: clamp(1.05rem, 1.8vw, 1.35rem);
+    font-weight: 800;
+    padding: 0.45rem 1.2rem;
+    border-radius: 999px;
+}
+
+.tv-call-card__service {
+    font-size: 0.95rem;
+    color: var(--color-text-muted);
+    font-weight: 600;
+}
+
+.tv-waiting-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    flex: 1;
+}
+
+.tv-wait-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+}
+
+.tv-wait-row__code {
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: var(--color-primary-dark);
+}
+
+.tv-wait-row__service {
+    flex: 1;
+    font-size: 0.92rem;
+    color: var(--color-text-muted);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tv-empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 2.5rem 1rem;
+    color: var(--color-text-muted);
+    font-size: 1.05rem;
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-md);
+    border: 1px dashed var(--color-border);
+}
+
+.tv-qr-footer {
+    margin-top: 1rem;
+    padding: 0.85rem;
+    border-radius: var(--radius-md);
+    background: var(--color-primary-soft);
+    border: 1px solid var(--color-primary-light);
+    text-align: center;
+    font-size: 0.88rem;
+    color: var(--color-primary-dark);
+    font-weight: 600;
+}
+
+.tv-qr-footer p {
+    margin: 0;
+}
+
+@media (min-width: 960px) {
+    .tv-main {
+        grid-template-columns: 1.65fr 1fr;
+    }
+}

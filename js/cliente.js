@@ -1,0 +1,1032 @@
+/**
+ * js/cliente.js
+ * Flujo completo del portal cliente de Fila Cero:
+ * - Bienvenida institucional y métricas en vivo
+ * - Registro validado (nombres, apellidos, celular de 9 dígitos, servicio)
+ * - Elección de cola (general / preferencial con documento y OCR)
+ * - Ticket digital actualizado en tiempo real con Supabase Realtime
+ * - Alertas con sonido (Web Audio API) y vibración (navigator.vibrate)
+ * - Cancelación de turno y alternativa ante rechazo preferencial
+ */
+(function (global) {
+    'use strict';
+
+    const FC = global.FilaCeroSupabase;
+    const OCR = global.FilaCeroOCR;
+
+    // Estado interno de la aplicación cliente
+    const state = {
+        pasoActual: 1,
+        config: null,
+        servicios: [],
+        colaPublica: [],
+        datosRegistro: {
+            nombres: '',
+            apellidos: '',
+            celular: '',
+            servicio: ''
+        },
+        archivoSeleccionado: null,
+        previewObjectUrl: null,
+        miTurno: null,
+        canalRealtime: null,
+        pollingTimer: null,
+        audioCtx: null,
+        sonidoHabilitado: true,
+        alertaProximidadEmitida: false,
+        alertaLlamadoEmitidaParaModulo: null
+    };
+
+    // Referencias del DOM (coinciden con index.html)
+    const dom = {};
+
+    function cacheDOM() {
+        const ids = [
+            'alerta-config', 'alerta-global',
+            'paso-1', 'paso-2', 'paso-3', 'paso-4',
+            'institucion-nombre', 'institucion-subtitulo',
+            'info-modulos', 'info-tiempo-prom', 'info-total-espera',
+            'aviso-colas-pausadas', 'bloque-turno-guardado', 'saved-turn-code',
+            'btn-recuperar-turno', 'btn-iniciar-turno',
+            'form-datos-cliente', 'input-nombres', 'error-nombres',
+            'input-apellidos', 'error-apellidos', 'input-celular', 'error-celular',
+            'select-servicio', 'error-servicio', 'btn-volver-paso-1',
+            'form-cola-cliente', 'cola-general', 'cola-preferencial',
+            'panel-preferencial', 'select-condicion', 'error-condicion',
+            'instruccion-documento', 'instruccion-documento-texto',
+            'input-documento', 'archivo-seleccionado', 'error-documento',
+            'preview-documento', 'preview-imagen', 'preview-pdf', 'preview-pdf-nombre',
+            'ocr-progreso', 'ocr-barra-fill', 'ocr-estado-texto',
+            'btn-volver-paso-2', 'btn-confirmar-turno',
+            'btn-activar-sonido', 'alerta-llamado-turno',
+            'ticket-cola-badge', 'ticket-estado-badge',
+            'ticket-codigo', 'ticket-titular', 'ticket-servicio',
+            'ticket-posicion', 'ticket-tiempo', 'ticket-modulo',
+            'panel-rechazo-preferencial', 'motivo-rechazo-texto', 'btn-pasar-general',
+            'btn-cancelar-turno', 'btn-nuevo-turno',
+            'modal-cancelar', 'btn-cerrar-modal-cancelar', 'btn-confirmar-cancelar'
+        ];
+
+        ids.forEach((id) => {
+            dom[id] = document.getElementById(id);
+        });
+
+        dom.stepperItems = document.querySelectorAll('.stepper__item');
+        dom.radiosCola = document.querySelectorAll('input[name="cola"]');
+    }
+
+    // ------------------------------------------------------------------------
+    // Utilidades de interfaz y notificaciones
+    // ------------------------------------------------------------------------
+
+    function mostrarAlertaGlobal(mensaje, tipo = 'danger') {
+        if (!dom['alerta-global']) return;
+        dom['alerta-global'].className = `alert alert--${tipo}`;
+        dom['alerta-global'].textContent = mensaje;
+        dom['alerta-global'].classList.remove('hidden');
+        dom['alerta-global'].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function ocultarAlertaGlobal() {
+        if (!dom['alerta-global']) return;
+        dom['alerta-global'].classList.add('hidden');
+        dom['alerta-global'].textContent = '';
+    }
+
+    function irAPaso(numero) {
+        state.pasoActual = numero;
+        [1, 2, 3, 4].forEach((n) => {
+            const seccion = dom[`paso-${n}`];
+            if (seccion) {
+                seccion.classList.toggle('hidden', n !== numero);
+            }
+        });
+
+        dom.stepperItems.forEach((item) => {
+            const stepNum = parseInt(item.getAttribute('data-step'), 10);
+            item.classList.toggle('is-active', stepNum === numero);
+            item.classList.toggle('is-done', stepNum < numero);
+        });
+
+        global.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setCargandoBoton(btn, cargando, textoNormal) {
+        if (!btn) return;
+        const txt = btn.querySelector('.btn__text');
+        const spinner = btn.querySelector('.btn__spinner');
+        btn.disabled = cargando;
+        if (txt && textoNormal) txt.textContent = textoNormal;
+        if (spinner) spinner.classList.toggle('hidden', !cargando);
+    }
+
+    function limpiarErroresPaso2() {
+        ['nombres', 'apellidos', 'celular', 'servicio'].forEach((campo) => {
+            const errEl = dom[`error-${campo}`];
+            if (errEl) errEl.textContent = '';
+        });
+        [dom['input-nombres'], dom['input-apellidos'], dom['input-celular'], dom['select-servicio']].forEach((el) => {
+            if (el) el.classList.remove('is-invalid');
+        });
+    }
+
+    function limpiarErroresPaso3() {
+        ['condicion', 'documento'].forEach((campo) => {
+            const errEl = dom[`error-${campo}`];
+            if (errEl) errEl.textContent = '';
+        });
+        if (dom['select-condicion']) dom['select-condicion'].classList.remove('is-invalid');
+    }
+
+    // ------------------------------------------------------------------------
+    // Audio (Web Audio API) y vibración
+    // ------------------------------------------------------------------------
+
+    function desbloquearAudio() {
+        try {
+            const AudioContextClass = global.AudioContext || global.webkitAudioContext;
+            if (!AudioContextClass) return;
+            if (!state.audioCtx) {
+                state.audioCtx = new AudioContextClass();
+            }
+            if (state.audioCtx.state === 'suspended') {
+                state.audioCtx.resume();
+            }
+        } catch (_e) {
+            // Navegador sin soporte de Web Audio API
+        }
+    }
+
+    function reproducirTono(tipo) {
+        if (!state.sonidoHabilitado) return;
+        desbloquearAudio();
+        if (!state.audioCtx) return;
+
+        try {
+            const ctx = state.audioCtx;
+            const ahora = ctx.currentTime;
+
+            const tocarNota = (frecuencia, inicio, duracion) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(frecuencia, inicio);
+
+                gain.gain.setValueAtTime(0.001, inicio);
+                gain.gain.exponentialRampToValueAtTime(0.22, inicio + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.001, inicio + duracion);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(inicio);
+                osc.stop(inicio + duracion + 0.02);
+            };
+
+            if (tipo === 'llamado') {
+                // Secuencia clara de 3 tonos ascendentes cuando es llamado a módulo
+                tocarNota(587.33, ahora, 0.2);       // Re5
+                tocarNota(783.99, ahora + 0.22, 0.2); // Sol5
+                tocarNota(987.77, ahora + 0.44, 0.35); // Si5
+            } else {
+                // Aviso suave de 2 notas cuando faltan 2 turnos o menos
+                tocarNota(523.25, ahora, 0.16);       // Do5
+                tocarNota(659.25, ahora + 0.18, 0.22); // Mi5
+            }
+        } catch (_e) {
+            // Ignorar bloqueo de audio si el usuario aún no interactuó
+        }
+    }
+
+    function vibrarDispositivo(patron) {
+        if (global.navigator && typeof global.navigator.vibrate === 'function') {
+            try {
+                global.navigator.vibrate(patron);
+            } catch (_e) {
+                // Ignorar en navegadores sin vibración
+            }
+        }
+    }
+
+    function actualizarBotonSonido() {
+        if (!dom['btn-activar-sonido']) return;
+        dom['btn-activar-sonido'].textContent = state.sonidoHabilitado
+            ? '🔔 Sonido activo'
+            : '🔕 Sonido silenciado';
+    }
+
+    // ------------------------------------------------------------------------
+    // Persistencia local del turno activo
+    // ------------------------------------------------------------------------
+
+    function guardarTurnoLocal(turno) {
+        try {
+            global.localStorage.setItem(
+                FC.STORAGE_KEY_TURNO,
+                JSON.stringify({
+                    id: turno.id,
+                    token_acceso: turno.token_acceso,
+                    codigo: turno.codigo
+                })
+            );
+        } catch (_e) {
+            // Ignorar si el navegador bloquea localStorage
+        }
+    }
+
+    function leerTurnoLocal() {
+        try {
+            const raw = global.localStorage.getItem(FC.STORAGE_KEY_TURNO);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_e) {
+            return null;
+        }
+    }
+
+    function limpiarTurnoLocal() {
+        try {
+            global.localStorage.removeItem(FC.STORAGE_KEY_TURNO);
+        } catch (_e) {
+            // Ignorar
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Carga inicial de institución, servicios y cola pública
+    // ------------------------------------------------------------------------
+
+    async function cargarDatosIniciales() {
+        if (!FC.estaConfigurado()) {
+            dom['alerta-config'].classList.remove('hidden');
+            dom['btn-iniciar-turno'].disabled = true;
+            return;
+        }
+
+        try {
+            const [config, servicios, colaRes] = await Promise.all([
+                FC.obtenerConfiguracion(),
+                FC.obtenerServiciosActivos(),
+                FC.client
+                    .from('turnos_estado_publico')
+                    .select('*')
+                    .in('estado', ['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'])
+                    .order('creado_en', { ascending: true })
+            ]);
+
+            state.config = config;
+            state.servicios = servicios;
+            state.colaPublica = colaRes.data || [];
+
+            pintarBienvenida();
+            poblarSelectServicios();
+            await verificarTurnoGuardado();
+        } catch (err) {
+            mostrarAlertaGlobal(FC.traducirError(err), 'danger');
+        }
+    }
+
+    function pintarBienvenida() {
+        if (!state.config) return;
+
+        dom['institucion-nombre'].textContent = state.config.nombre || 'Fila Cero';
+        dom['institucion-subtitulo'].textContent =
+            state.config.subtitulo || 'Escaneaste el código QR de ingreso. Sigue los pasos desde tu celular.';
+        dom['info-modulos'].textContent = state.config.modulos_activos ?? 1;
+        dom['info-tiempo-prom'].textContent = `${state.config.tiempo_promedio_min ?? 5} min`;
+
+        const enEspera = state.colaPublica.filter((t) => t.estado === 'en_espera').length;
+        dom['info-total-espera'].textContent = enEspera;
+
+        const pausadas = [];
+        if (state.config.cola_preferencial_pausada) pausadas.push('Preferencial');
+        if (state.config.cola_general_pausada) pausadas.push('General');
+
+        if (pausadas.length > 0) {
+            dom['aviso-colas-pausadas'].textContent = `Aviso: La cola ${pausadas.join(' y ')} se encuentra pausada temporalmente. Puedes sacar tu turno y avanzará al reanudarse.`;
+            dom['aviso-colas-pausadas'].classList.remove('hidden');
+        } else {
+            dom['aviso-colas-pausadas'].classList.add('hidden');
+        }
+    }
+
+    function poblarSelectServicios() {
+        const select = dom['select-servicio'];
+        if (!select) return;
+
+        select.innerHTML = '<option value="">Selecciona un tipo de atención...</option>';
+
+        state.servicios.forEach((srv) => {
+            const opt = document.createElement('option');
+            opt.value = srv.nombre;
+            opt.textContent = srv.nombre;
+            select.appendChild(opt);
+        });
+    }
+
+    async function verificarTurnoGuardado() {
+        const guardado = leerTurnoLocal();
+        if (!guardado || !guardado.id || !guardado.token_acceso) {
+            dom['bloque-turno-guardado'].classList.add('hidden');
+            return;
+        }
+
+        try {
+            const { data, error } = await FC.client.rpc('obtener_mi_turno', {
+                p_turno_id: guardado.id,
+                p_token: guardado.token_acceso
+            });
+
+            if (error || !data) {
+                limpiarTurnoLocal();
+                dom['bloque-turno-guardado'].classList.add('hidden');
+                return;
+            }
+
+            const estadosActivos = ['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'];
+            if (estadosActivos.includes(data.estado)) {
+                state.miTurno = { ...data, token_acceso: guardado.token_acceso };
+                dom['saved-turn-code'].textContent = data.codigo;
+                dom['bloque-turno-guardado'].classList.remove('hidden');
+            } else {
+                limpiarTurnoLocal();
+                dom['bloque-turno-guardado'].classList.add('hidden');
+            }
+        } catch (_e) {
+            dom['bloque-turno-guardado'].classList.add('hidden');
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Validación Paso 2: Datos del ciudadano
+    // ------------------------------------------------------------------------
+
+    function manejarSubmitPaso2(event) {
+        event.preventDefault();
+        ocultarAlertaGlobal();
+        limpiarErroresPaso2();
+        desbloquearAudio();
+
+        const nombres = dom['input-nombres'].value.trim();
+        const apellidos = dom['input-apellidos'].value.trim();
+        const celular = dom['input-celular'].value.trim();
+        const servicio = dom['select-servicio'].value.trim();
+
+        let esValido = true;
+
+        if (nombres.length < 2) {
+            dom['error-nombres'].textContent = 'Ingresa tus nombres (mínimo 2 caracteres).';
+            dom['input-nombres'].classList.add('is-invalid');
+            esValido = false;
+        }
+
+        if (apellidos.length < 2) {
+            dom['error-apellidos'].textContent = 'Ingresa tus apellidos (mínimo 2 caracteres).';
+            dom['input-apellidos'].classList.add('is-invalid');
+            esValido = false;
+        }
+
+        if (!/^[0-9]{9}$/.test(celular)) {
+            dom['error-celular'].textContent = 'Ingresa un número celular válido de exactamente 9 dígitos.';
+            dom['input-celular'].classList.add('is-invalid');
+            esValido = false;
+        }
+
+        if (!servicio) {
+            dom['error-servicio'].textContent = 'Selecciona el tipo de atención que necesitas.';
+            dom['select-servicio'].classList.add('is-invalid');
+            esValido = false;
+        }
+
+        if (!esValido) return;
+
+        state.datosRegistro = { nombres, apellidos, celular, servicio };
+        irAPaso(3);
+    }
+
+    // ------------------------------------------------------------------------
+    // Paso 3: Cola, condición preferencial, vista previa y envío con OCR
+    // ------------------------------------------------------------------------
+
+    function obtenerColaSeleccionada() {
+        return dom['cola-preferencial'].checked ? 'preferencial' : 'general';
+    }
+
+    function actualizarUICola() {
+        const esPreferencial = obtenerColaSeleccionada() === 'preferencial';
+        dom['panel-preferencial'].classList.toggle('hidden', !esPreferencial);
+
+        if (state.config) {
+            const pausada = esPreferencial
+                ? state.config.cola_preferencial_pausada
+                : state.config.cola_general_pausada;
+
+            if (pausada) {
+                mostrarAlertaGlobal(
+                    `La cola ${esPreferencial ? 'preferencial' : 'general'} está temporalmente pausada. Tu turno quedará registrado y será llamado cuando se reanude.`,
+                    'info'
+                );
+            } else {
+                ocultarAlertaGlobal();
+            }
+        }
+    }
+
+    function actualizarInstruccionCondicion() {
+        const condicion = dom['select-condicion'].value;
+        const info = FC.CONDICIONES_PREFERENCIALES[condicion];
+
+        if (!info) {
+            dom['instruccion-documento'].classList.add('hidden');
+            dom['instruccion-documento-texto'].textContent = '';
+            return;
+        }
+
+        dom['instruccion-documento-texto'].textContent = info.instruccion;
+        dom['instruccion-documento'].classList.remove('hidden');
+    }
+
+    function limpiarPrevisualizacion() {
+        if (state.previewObjectUrl) {
+            URL.revokeObjectURL(state.previewObjectUrl);
+            state.previewObjectUrl = null;
+        }
+        dom['preview-documento'].classList.add('hidden');
+        dom['preview-imagen'].classList.add('hidden');
+        dom['preview-imagen'].removeAttribute('src');
+        dom['preview-pdf'].classList.add('hidden');
+        dom['preview-pdf-nombre'].textContent = '';
+    }
+
+    function manejarSeleccionArchivo(event) {
+        limpiarErroresPaso3();
+        limpiarPrevisualizacion();
+
+        const archivo = event.target.files && event.target.files[0];
+        if (!archivo) {
+            state.archivoSeleccionado = null;
+            dom['archivo-seleccionado'].textContent = 'Ningún archivo seleccionado';
+            return;
+        }
+
+        const validacion = OCR.validarArchivo(archivo);
+        if (!validacion.valido) {
+            state.archivoSeleccionado = null;
+            dom['input-documento'].value = '';
+            dom['archivo-seleccionado'].textContent = 'Archivo no válido';
+            dom['error-documento'].textContent = validacion.error;
+            return;
+        }
+
+        state.archivoSeleccionado = archivo;
+        const tamanoMB = (archivo.size / (1024 * 1024)).toFixed(2);
+        dom['archivo-seleccionado'].textContent = `${archivo.name} (${tamanoMB} MB)`;
+
+        dom['preview-documento'].classList.remove('hidden');
+        if (validacion.esImagen) {
+            state.previewObjectUrl = URL.createObjectURL(archivo);
+            dom['preview-imagen'].src = state.previewObjectUrl;
+            dom['preview-imagen'].classList.remove('hidden');
+        } else {
+            dom['preview-pdf-nombre'].textContent = archivo.name;
+            dom['preview-pdf'].classList.remove('hidden');
+        }
+    }
+
+    function actualizarProgresoOCR(porcentaje, mensaje) {
+        dom['ocr-progreso'].classList.remove('hidden');
+        dom['ocr-barra-fill'].style.width = `${porcentaje}%`;
+        dom['ocr-estado-texto'].textContent = mensaje;
+    }
+
+    async function subirDocumentoPreferencial(archivo) {
+        const validacion = OCR.validarArchivo(archivo);
+        if (!validacion.valido) {
+            throw new Error(validacion.error);
+        }
+
+        const fechaRuta = new Date().toISOString().slice(0, 10);
+        const sufijo = global.crypto && typeof global.crypto.randomUUID === 'function'
+            ? global.crypto.randomUUID()
+            : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+        const rutaStorage = `solicitudes/${fechaRuta}/${sufijo}.${validacion.extension}`;
+
+        const { error } = await FC.client.storage
+            .from(FC.BUCKET_DOCUMENTOS)
+            .upload(rutaStorage, archivo, {
+                cacheControl: '3600',
+                contentType: validacion.tipo,
+                upsert: false
+            });
+
+        if (error) {
+            throw new Error(`No se pudo subir el documento: ${error.message}`);
+        }
+
+        return rutaStorage;
+    }
+
+    async function manejarSubmitPaso3(event) {
+        event.preventDefault();
+        ocultarAlertaGlobal();
+        limpiarErroresPaso3();
+        desbloquearAudio();
+
+        const cola = obtenerColaSeleccionada();
+        let condicion = null;
+
+        if (cola === 'preferencial') {
+            condicion = dom['select-condicion'].value;
+            let validoPref = true;
+
+            if (!condicion) {
+                dom['error-condicion'].textContent = 'Selecciona tu condición prioritaria.';
+                dom['select-condicion'].classList.add('is-invalid');
+                validoPref = false;
+            }
+
+            if (!state.archivoSeleccionado) {
+                dom['error-documento'].textContent = 'Adjunta una imagen o PDF acreditativo para continuar.';
+                validoPref = false;
+            }
+
+            if (!validoPref) return;
+        }
+
+        setCargandoBoton(dom['btn-confirmar-turno'], true, 'Procesando...');
+
+        try {
+            let rutaDocumento = null;
+            let textoOCR = null;
+            let recomendacion = 'dudoso';
+
+            if (cola === 'preferencial') {
+                // 1. Ejecutar OCR en navegador (solo genera recomendación para el administrador)
+                const resultadoOCR = await OCR.analizarDocumento(
+                    state.archivoSeleccionado,
+                    {
+                        condicion,
+                        nombres: state.datosRegistro.nombres,
+                        apellidos: state.datosRegistro.apellidos
+                    },
+                    actualizarProgresoOCR
+                );
+
+                textoOCR = resultadoOCR.textoOCR;
+                recomendacion = resultadoOCR.recomendacion;
+
+                // 2. Subir archivo al bucket privado de Supabase Storage
+                actualizarProgresoOCR(100, 'Subiendo documento de forma segura...');
+                rutaDocumento = await subirDocumentoPreferencial(state.archivoSeleccionado);
+            }
+
+            // 3. Registrar turno mediante RPC segura en Supabase
+            const { data, error } = await FC.client.rpc('crear_turno_cliente', {
+                p_nombre: state.datosRegistro.nombres,
+                p_apellidos: state.datosRegistro.apellidos,
+                p_celular: state.datosRegistro.celular,
+                p_servicio: state.datosRegistro.servicio,
+                p_cola: cola,
+                p_condicion: condicion,
+                p_documento_url: rutaDocumento,
+                p_texto_ocr: textoOCR,
+                p_recomendacion: recomendacion
+            });
+
+            if (error) throw error;
+
+            await activarVistaTurnoEnVivo(data);
+        } catch (err) {
+            mostrarAlertaGlobal(FC.traducirError(err), 'danger');
+        } finally {
+            setCargandoBoton(dom['btn-confirmar-turno'], false, 'Confirmar y sacar turno');
+            dom['ocr-progreso'].classList.add('hidden');
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Paso 4: Seguimiento del turno en tiempo real (Realtime + alertas)
+    // ------------------------------------------------------------------------
+
+    async function activarVistaTurnoEnVivo(turnoData) {
+        state.miTurno = turnoData;
+        state.alertaProximidadEmitida = false;
+        state.alertaLlamadoEmitidaParaModulo = null;
+
+        guardarTurnoLocal(turnoData);
+        actualizarBotonSonido();
+        irAPaso(4);
+
+        await refrescarDatosEnVivo();
+        suscribirRealtime();
+        iniciarPollingRespaldo();
+    }
+
+    async function refrescarDatosEnVivo() {
+        if (!state.miTurno || !state.miTurno.id || !state.miTurno.token_acceso) return;
+
+        try {
+            const [miTurnoRes, colaRes, config] = await Promise.all([
+                FC.client.rpc('obtener_mi_turno', {
+                    p_turno_id: state.miTurno.id,
+                    p_token: state.miTurno.token_acceso
+                }),
+                FC.client
+                    .from('turnos_estado_publico')
+                    .select('*')
+                    .in('estado', ['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'])
+                    .order('creado_en', { ascending: true }),
+                FC.obtenerConfiguracion()
+            ]);
+
+            if (miTurnoRes.error) throw miTurnoRes.error;
+            if (!miTurnoRes.data) {
+                limpiarTurnoLocal();
+                mostrarAlertaGlobal('No se encontró el turno activo.', 'warning');
+                return;
+            }
+
+            state.miTurno = {
+                ...miTurnoRes.data,
+                token_acceso: state.miTurno.token_acceso
+            };
+            state.colaPublica = colaRes.data || [];
+            state.config = config;
+
+            renderizarTicket();
+        } catch (err) {
+            console.warn('Error actualizando estado en vivo:', err);
+        }
+    }
+
+    function calcularPosicionYTiempo(turno) {
+        if (!turno || turno.estado !== 'en_espera') {
+            return { delante: null, minutos: null };
+        }
+
+        const prefPausada = Boolean(state.config && state.config.cola_preferencial_pausada);
+        const modulos = Math.max(1, Number((state.config && state.config.modulos_activos) || 1));
+        const promMin = Math.max(1, Number((state.config && state.config.tiempo_promedio_min) || 5));
+
+        const enEspera = state.colaPublica.filter((t) => t.estado === 'en_espera');
+        let delante = 0;
+
+        if (turno.cola === 'preferencial') {
+            delante = enEspera.filter(
+                (t) =>
+                    t.cola === 'preferencial' &&
+                    t.turno_id !== turno.id &&
+                    new Date(t.creado_en).getTime() < new Date(turno.creado_en).getTime()
+            ).length;
+        } else {
+            const prefDelante = prefPausada
+                ? 0
+                : enEspera.filter((t) => t.cola === 'preferencial').length;
+
+            const genDelante = enEspera.filter(
+                (t) =>
+                    t.cola === 'general' &&
+                    t.turno_id !== turno.id &&
+                    new Date(t.creado_en).getTime() < new Date(turno.creado_en).getTime()
+            ).length;
+
+            delante = prefDelante + genDelante;
+        }
+
+        // Estimación considerando cantidad de módulos activos
+        const minutos = Math.ceil(((delante + 1) * promMin) / modulos);
+        return { delante, minutos };
+    }
+
+    function obtenerEtiquetaEstado(estado) {
+        const mapa = {
+            pendiente_revision: { texto: 'Pendiente de revisión', clase: 'state-badge--pendiente' },
+            en_espera: { texto: 'En espera', clase: '' },
+            llamando: { texto: '¡Llamando ahora!', clase: 'state-badge--llamando' },
+            atendiendo: { texto: 'En atención', clase: 'state-badge--llamando' },
+            finalizado: { texto: 'Finalizado', clase: '' },
+            cancelado: { texto: 'Cancelado', clase: 'state-badge--cancelado' },
+            rechazado: { texto: 'Solicitud rechazada', clase: 'state-badge--rechazado' }
+        };
+        return mapa[estado] || { texto: estado, clase: '' };
+    }
+
+    function renderizarTicket() {
+        const t = state.miTurno;
+        if (!t) return;
+
+        dom['ticket-cola-badge'].textContent =
+            t.cola === 'preferencial' ? 'Cola Preferencial' : 'Cola General';
+
+        const infoEstado = obtenerEtiquetaEstado(t.estado);
+        dom['ticket-estado-badge'].textContent = infoEstado.texto;
+        dom['ticket-estado-badge'].className = `state-badge ${infoEstado.clase}`.trim();
+
+        dom['ticket-codigo'].textContent = t.codigo;
+        dom['ticket-titular'].textContent = `${t.nombre} ${t.apellidos}`;
+        dom['ticket-servicio'].textContent = t.servicio;
+        dom['ticket-modulo'].textContent = t.modulo ? `Módulo ${t.modulo}` : '--';
+
+        const { delante, minutos } = calcularPosicionYTiempo(t);
+
+        if (t.estado === 'pendiente_revision') {
+            dom['ticket-posicion'].textContent = 'En revisión';
+            dom['ticket-tiempo'].textContent = 'Por confirmar';
+        } else if (t.estado === 'en_espera') {
+            dom['ticket-posicion'].textContent = String(delante);
+            dom['ticket-tiempo'].textContent = FC.formatearTiempoEspera(minutos);
+        } else if (t.estado === 'llamando' || t.estado === 'atendiendo') {
+            dom['ticket-posicion'].textContent = '0';
+            dom['ticket-tiempo'].textContent = 'Ahora';
+        } else {
+            dom['ticket-posicion'].textContent = '--';
+            dom['ticket-tiempo'].textContent = '--';
+        }
+
+        // Banners y notificaciones de proximidad / llamado
+        dom['alerta-llamado-turno'].classList.add('hidden');
+        dom['panel-rechazo-preferencial'].classList.add('hidden');
+        ocultarAlertaGlobal();
+
+        if (t.estado === 'pendiente_revision') {
+            mostrarAlertaGlobal(
+                'Tu documento está en revisión por el personal encargado. Esta pantalla se actualizará automáticamente sin recargar.',
+                'info'
+            );
+        } else if (t.estado === 'en_espera' && delante !== null && delante <= 2) {
+            const msg = delante === 0
+                ? '¡Prepárate! Eres el siguiente turno en ser llamado.'
+                : `¡Atento! Faltan ${delante} turno(s) antes que tú.`;
+
+            dom['alerta-llamado-turno'].textContent = msg;
+            dom['alerta-llamado-turno'].classList.remove('hidden');
+
+            if (!state.alertaProximidadEmitida) {
+                state.alertaProximidadEmitida = true;
+                reproducirTono('proximidad');
+                vibrarDispositivo([220, 100, 220]);
+            }
+        } else if (t.estado === 'llamando') {
+            const moduloTxt = t.modulo ? `Módulo ${t.modulo}` : 'ventanilla asignada';
+            dom['alerta-llamado-turno'].textContent = `¡ES TU TURNO (${t.codigo})! Acércate al ${moduloTxt}.`;
+            dom['alerta-llamado-turno'].classList.remove('hidden');
+
+            if (state.alertaLlamadoEmitidaParaModulo !== t.modulo) {
+                state.alertaLlamadoEmitidaParaModulo = t.modulo;
+                reproducirTono('llamado');
+                vibrarDispositivo([350, 120, 350, 120, 500]);
+            }
+        } else if (t.estado === 'atendiendo') {
+            const moduloTxt = t.modulo ? `Módulo ${t.modulo}` : 'módulo asignado';
+            dom['alerta-llamado-turno'].textContent = `Siendo atendido en el ${moduloTxt}.`;
+            dom['alerta-llamado-turno'].classList.remove('hidden');
+        } else if (t.estado === 'rechazado') {
+            const motivo = t.motivo_rechazo
+                ? `Motivo: ${t.motivo_rechazo}. `
+                : '';
+            dom['motivo-rechazo-texto'].textContent =
+                `${motivo}Puedes sacar un turno en la cola general ahora mismo o acercarte presencialmente para verificar tu condición.`;
+            dom['panel-rechazo-preferencial'].classList.remove('hidden');
+            limpiarTurnoLocal();
+            detenerRealtimeYPolling();
+        } else if (t.estado === 'finalizado') {
+            mostrarAlertaGlobal('Tu atención ha finalizado. ¡Gracias por usar Fila Cero!', 'success');
+            limpiarTurnoLocal();
+            detenerRealtimeYPolling();
+        } else if (t.estado === 'cancelado') {
+            mostrarAlertaGlobal('Tu turno fue cancelado correctamente.', 'info');
+            limpiarTurnoLocal();
+            detenerRealtimeYPolling();
+        }
+
+        // Visibilidad de botones de acción
+        const puedeCancelar = t.estado === 'pendiente_revision' || t.estado === 'en_espera';
+        const yaTermino = ['finalizado', 'cancelado', 'rechazado'].includes(t.estado);
+
+        dom['btn-cancelar-turno'].classList.toggle('hidden', !puedeCancelar);
+        dom['btn-nuevo-turno'].classList.toggle('hidden', !yaTermino);
+    }
+
+    function suscribirRealtime() {
+        detenerRealtime();
+        if (!FC.client || !state.miTurno) return;
+
+        state.canalRealtime = FC.client
+            .channel(`cliente-turno-${state.miTurno.id}`)
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'turnos_estado_publico' },
+                () => {
+                    refrescarDatosEnVivo();
+                }
+            )
+            .on(
+                'postgres_changes',
+                { event: 'UPDATE', schema: 'public', table: 'configuracion_institucion', filter: 'id=eq.1' },
+                () => {
+                    refrescarDatosEnVivo();
+                }
+            )
+            .subscribe();
+    }
+
+    function detenerRealtime() {
+        if (state.canalRealtime && FC.client) {
+            FC.client.removeChannel(state.canalRealtime);
+            state.canalRealtime = null;
+        }
+    }
+
+    function iniciarPollingRespaldo() {
+        detenerPolling();
+        state.pollingTimer = global.setInterval(() => {
+            if (state.pasoActual === 4 && state.miTurno) {
+                const activos = ['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'];
+                if (activos.includes(state.miTurno.estado)) {
+                    refrescarDatosEnVivo();
+                }
+            }
+        }, 15000);
+    }
+
+    function detenerPolling() {
+        if (state.pollingTimer) {
+            global.clearInterval(state.pollingTimer);
+            state.pollingTimer = null;
+        }
+    }
+
+    function detenerRealtimeYPolling() {
+        detenerRealtime();
+        detenerPolling();
+    }
+
+    // ------------------------------------------------------------------------
+    // Cancelación de turno y cambio a cola general tras rechazo
+    // ------------------------------------------------------------------------
+
+    function abrirModalCancelar() {
+        dom['modal-cancelar'].classList.remove('hidden');
+        dom['btn-confirmar-cancelar'].focus();
+    }
+
+    function cerrarModalCancelar() {
+        dom['modal-cancelar'].classList.add('hidden');
+    }
+
+    async function confirmarCancelacion() {
+        if (!state.miTurno) return;
+        dom['btn-confirmar-cancelar'].disabled = true;
+        dom['btn-confirmar-cancelar'].textContent = 'Cancelando...';
+
+        try {
+            const { error } = await FC.client.rpc('cancelar_mi_turno', {
+                p_turno_id: state.miTurno.id,
+                p_token: state.miTurno.token_acceso
+            });
+
+            if (error) throw error;
+
+            cerrarModalCancelar();
+            await refrescarDatosEnVivo();
+        } catch (err) {
+            cerrarModalCancelar();
+            mostrarAlertaGlobal(FC.traducirError(err), 'danger');
+        } finally {
+            dom['btn-confirmar-cancelar'].disabled = false;
+            dom['btn-confirmar-cancelar'].textContent = 'Sí, cancelar turno';
+        }
+    }
+
+    async function sacarTurnoGeneralTrasRechazo() {
+        if (!state.miTurno) return;
+        desbloquearAudio();
+        dom['btn-pasar-general'].disabled = true;
+        dom['btn-pasar-general'].textContent = 'Generando turno general...';
+
+        try {
+            const { data, error } = await FC.client.rpc('crear_turno_cliente', {
+                p_nombre: state.miTurno.nombre,
+                p_apellidos: state.miTurno.apellidos,
+                p_celular: state.miTurno.celular,
+                p_servicio: state.miTurno.servicio,
+                p_cola: 'general',
+                p_condicion: null,
+                p_documento_url: null,
+                p_texto_ocr: null,
+                p_recomendacion: 'dudoso'
+            });
+
+            if (error) throw error;
+            await activarVistaTurnoEnVivo(data);
+        } catch (err) {
+            mostrarAlertaGlobal(FC.traducirError(err), 'danger');
+        } finally {
+            dom['btn-pasar-general'].disabled = false;
+            dom['btn-pasar-general'].textContent = 'Sacar turno en cola general';
+        }
+    }
+
+    function reiniciarFlujoNuevoTurno() {
+        detenerRealtimeYPolling();
+        limpiarTurnoLocal();
+        state.miTurno = null;
+        state.archivoSeleccionado = null;
+        limpiarPrevisualizacion();
+        ocultarAlertaGlobal();
+
+        dom['form-datos-cliente'].reset();
+        dom['form-cola-cliente'].reset();
+        dom['cola-general'].checked = true;
+        dom['panel-preferencial'].classList.add('hidden');
+        dom['instruccion-documento'].classList.add('hidden');
+        dom['archivo-seleccionado'].textContent = 'Ningún archivo seleccionado';
+        dom['bloque-turno-guardado'].classList.add('hidden');
+
+        cargarDatosIniciales();
+        irAPaso(1);
+    }
+
+    // ------------------------------------------------------------------------
+    // Registro de eventos e inicialización
+    // ------------------------------------------------------------------------
+
+    function enlazarEventos() {
+        dom['btn-iniciar-turno'].addEventListener('click', () => {
+            desbloquearAudio();
+            ocultarAlertaGlobal();
+            irAPaso(2);
+        });
+
+        dom['btn-recuperar-turno'].addEventListener('click', () => {
+            desbloquearAudio();
+            if (state.miTurno) {
+                activarVistaTurnoEnVivo(state.miTurno);
+            }
+        });
+
+        dom['btn-volver-paso-1'].addEventListener('click', () => {
+            ocultarAlertaGlobal();
+            irAPaso(1);
+        });
+
+        dom['btn-volver-paso-2'].addEventListener('click', () => {
+            ocultarAlertaGlobal();
+            irAPaso(2);
+        });
+
+        // Solo permitir dígitos en el campo de celular
+        dom['input-celular'].addEventListener('input', (e) => {
+            e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9);
+        });
+
+        dom['form-datos-cliente'].addEventListener('submit', manejarSubmitPaso2);
+        dom['form-cola-cliente'].addEventListener('submit', manejarSubmitPaso3);
+
+        dom.radiosCola.forEach((radio) => {
+            radio.addEventListener('change', actualizarUICola);
+        });
+
+        dom['select-condicion'].addEventListener('change', actualizarInstruccionCondicion);
+        dom['input-documento'].addEventListener('change', manejarSeleccionArchivo);
+
+        dom['btn-activar-sonido'].addEventListener('click', () => {
+            state.sonidoHabilitado = !state.sonidoHabilitado;
+            actualizarBotonSonido();
+            if (state.sonidoHabilitado) {
+                reproducirTono('proximidad');
+            }
+        });
+
+        dom['btn-cancelar-turno'].addEventListener('click', abrirModalCancelar);
+        dom['btn-cerrar-modal-cancelar'].addEventListener('click', cerrarModalCancelar);
+        dom['btn-confirmar-cancelar'].addEventListener('click', confirmarCancelacion);
+        dom['btn-pasar-general'].addEventListener('click', sacarTurnoGeneralTrasRechazo);
+        dom['btn-nuevo-turno'].addEventListener('click', reiniciarFlujoNuevoTurno);
+
+        // Cerrar modal al hacer clic en el fondo oscuro o presionar Escape
+        const backdrop = dom['modal-cancelar'].querySelector('.modal__backdrop');
+        if (backdrop) {
+            backdrop.addEventListener('click', cerrarModalCancelar);
+        }
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !dom['modal-cancelar'].classList.contains('hidden')) {
+                cerrarModalCancelar();
+            }
+        });
+
+        // Refrescar inmediatamente si el usuario vuelve a la pestaña del celular
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && state.pasoActual === 4 && state.miTurno) {
+                refrescarDatosEnVivo();
+            }
+        });
+
+        global.addEventListener('beforeunload', detenerRealtimeYPolling);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        cacheDOM();
+        enlazarEventos();
+        cargarDatosIniciales();
+    });
+})(window);
