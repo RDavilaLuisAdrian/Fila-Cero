@@ -5,7 +5,7 @@
  * - Colas preferencial y general en tiempo real
  * - Llamado inteligente de turnos (prioridad preferencial) y asignación de módulos
  * - Pausar/reanudar colas y aumentar/reducir módulos
- * - Revisión de solicitudes preferenciales con URLs firmadas, OCR y aprobación/rechazo
+ * - Revisión de solicitudes preferenciales con URLs firmadas, OCR, recomendación IA y aprobación/rechazo
  * - Estadísticas del día con gráficos Chart.js
  * - Registro de acciones administrativas (auditoría)
  */
@@ -173,6 +173,11 @@
                         documento_url,
                         texto_ocr,
                         recomendacion,
+                        ia_recomendacion,
+                        ia_motivo,
+                        ia_tipo_documento,
+                        ia_nombre_coincide,
+                        ia_disponible,
                         estado,
                         creado_en,
                         turnos (
@@ -353,9 +358,9 @@
         }
 
         const etiquetasRec = {
-            coincide: 'OCR: Coincide',
-            dudoso: 'OCR: Dudoso',
-            no_coincide: 'OCR: No coincide'
+            coincide: 'Coincide',
+            dudoso: 'Dudoso',
+            no_coincide: 'No coincide'
         };
 
         const html = pendientes
@@ -389,6 +394,36 @@
                     }
                 }
 
+                const iaDisponible = Boolean(sol.ia_disponible && sol.ia_recomendacion);
+                const badgeIAHtml = iaDisponible
+                    ? `<span class="rec-badge rec-badge--${FC.escaparHTML(sol.ia_recomendacion)}">
+                            IA: ${FC.escaparHTML(etiquetasRec[sol.ia_recomendacion] || sol.ia_recomendacion)}
+                       </span>`
+                    : `<span class="rec-badge rec-badge--na">IA: No disponible</span>`;
+
+                const nombreCoincideTxt = sol.ia_nombre_coincide === true
+                    ? 'Sí'
+                    : sol.ia_nombre_coincide === false
+                        ? 'No'
+                        : 'No verificado';
+
+                const bloqueIAHtml = iaDisponible
+                    ? `
+                        <div class="ia-summary-box">
+                            <strong>Análisis IA (Gemini, orientativo):</strong>
+                            <p>
+                                <strong>Documento:</strong> ${FC.escaparHTML(sol.ia_tipo_documento || 'No especificado')}
+                                · <strong>Nombre coincide:</strong> ${nombreCoincideTxt}
+                            </p>
+                            <p><strong>Motivo:</strong> ${FC.escaparHTML(sol.ia_motivo || 'Sin observaciones adicionales.')}</p>
+                        </div>
+                    `
+                    : `
+                        <div class="ia-summary-box ia-summary-box--off">
+                            <strong>Análisis IA (Gemini):</strong> No disponible para esta solicitud; revisa el documento y el OCR.
+                        </div>
+                    `;
+
                 return `
                     <article class="request-card">
                         <div class="request-card__media">${mediaHtml}</div>
@@ -398,9 +433,12 @@
                                     <span class="request-card__code">${FC.escaparHTML(t.codigo || '--')}</span>
                                     <div class="section-meta">Solicitado a las ${formatearHora(sol.creado_en)}</div>
                                 </div>
-                                <span class="rec-badge rec-badge--${FC.escaparHTML(sol.recomendacion)}">
-                                    ${FC.escaparHTML(etiquetasRec[sol.recomendacion] || sol.recomendacion)}
-                                </span>
+                                <div class="request-card__badges">
+                                    <span class="rec-badge rec-badge--${FC.escaparHTML(sol.recomendacion)}">
+                                        OCR: ${FC.escaparHTML(etiquetasRec[sol.recomendacion] || sol.recomendacion)}
+                                    </span>
+                                    ${badgeIAHtml}
+                                </div>
                             </div>
 
                             <div class="request-details">
@@ -409,6 +447,8 @@
                                 <div><strong>Servicio:</strong> ${FC.escaparHTML(t.servicio || '')}</div>
                                 <div><strong>Condición:</strong> ${FC.escaparHTML(condNombre)}</div>
                             </div>
+
+                            ${bloqueIAHtml}
 
                             <strong>Texto leído por OCR (orientativo):</strong>
                             <pre class="ocr-text-box">${FC.escaparHTML(sol.texto_ocr || 'Sin texto extraído')}</pre>
@@ -472,7 +512,6 @@
         const genTotal = total - prefTotal;
         const pctPref = total > 0 ? Math.round((prefTotal / total) * 100) : 0;
 
-        // Tiempo promedio real entre llamado_en y finalizado_en
         const duraciones = finalizados
             .filter((t) => t.llamado_en && t.finalizado_en)
             .map((t) => Math.max(1, (new Date(t.finalizado_en).getTime() - new Date(t.llamado_en).getTime()) / 60000));
@@ -499,7 +538,6 @@
     function actualizarGraficos(metricas) {
         if (!global.Chart) return;
 
-        // Gráfico 1: Distribución por cola
         if (state.chartColas) {
             state.chartColas.data.datasets[0].data = [metricas.prefTotal, metricas.genTotal];
             state.chartColas.update();
@@ -527,7 +565,6 @@
             });
         }
 
-        // Gráfico 2: Estado de los turnos
         const valoresEstados = [
             metricas.enEsperaCount,
             metricas.enAtencionCount,
@@ -886,7 +923,6 @@
         dom['btn-modulo-menos'].addEventListener('click', () => cambiarCantidadModulos(-1));
         dom['btn-modulo-mas'].addEventListener('click', () => cambiarCantidadModulos(1));
 
-        // Delegación de eventos en módulos
         dom['grid-modulos'].addEventListener('click', (e) => {
             const btn = e.target.closest('button[data-accion]');
             if (!btn) return;
@@ -903,7 +939,6 @@
             }
         });
 
-        // Delegación de eventos en solicitudes preferenciales
         dom['lista-solicitudes'].addEventListener('click', (e) => {
             const img = e.target.closest('img[data-ampliar-img]');
             if (img) {

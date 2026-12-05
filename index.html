@@ -7,6 +7,7 @@
     <meta name="description" content="Fila Cero: menos espera, más tiempo para ti. Sistema digital de gestión de turnos.">
     <title>Fila Cero | Turnos Virtuales</title>
     <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/faq.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -412,11 +413,76 @@
         </div>
     </div>
 
+    <!-- Botón flotante y chat del asistente FAQ -->
+    <aside id="faq-widget" class="faq-widget" aria-label="Asistente virtual de ayuda">
+        <section id="faq-panel" class="faq-panel hidden" aria-labelledby="faq-titulo">
+            <header class="faq-panel__header">
+                <div>
+                    <h2 id="faq-titulo" class="faq-panel__title">Ayuda Fila Cero</h2>
+                    <p class="faq-panel__subtitle">Preguntas sobre turnos y requisitos</p>
+                </div>
+                <button type="button" id="btn-faq-cerrar" class="faq-panel__close" aria-label="Cerrar asistente">
+                    ✕
+                </button>
+            </header>
+
+            <div id="faq-messages" class="faq-messages" role="log" aria-live="polite">
+                <div class="faq-msg faq-msg--bot">
+                    ¡Hola! Puedo ayudarte con dudas sobre cómo funciona tu turno, qué documento subir en cola preferencial o qué hacer ante un rechazo. No envíes datos personales por aquí.
+                </div>
+            </div>
+
+            <div id="faq-suggestions" class="faq-suggestions" aria-label="Preguntas rápidas">
+                <button type="button" class="faq-chip" data-pregunta="¿Qué documento se necesita por condición?">
+                    Documentos por condición
+                </button>
+                <button type="button" class="faq-chip" data-pregunta="¿Cómo funciona el turno?">
+                    ¿Cómo funciona el turno?
+                </button>
+                <button type="button" class="faq-chip" data-pregunta="¿Qué pasa si rechazan mi solicitud preferencial?">
+                    Si rechazan mi solicitud
+                </button>
+            </div>
+
+            <form id="faq-form" class="faq-form" novalidate>
+                <div class="faq-form__row">
+                    <input
+                        type="text"
+                        id="faq-input"
+                        class="faq-input"
+                        placeholder="Escribe tu duda sobre Fila Cero..."
+                        maxlength="300"
+                        autocomplete="off"
+                    >
+                    <button type="submit" id="faq-submit" class="btn btn--primary btn--sm faq-send">
+                        Enviar
+                    </button>
+                </div>
+                <div class="faq-meta">
+                    <span>Solo orientación sobre Fila Cero</span>
+                    <span id="faq-counter">0/300</span>
+                </div>
+            </form>
+        </section>
+
+        <button
+            type="button"
+            id="btn-faq-toggle"
+            class="faq-fab"
+            aria-expanded="false"
+            aria-controls="faq-panel"
+        >
+            <span aria-hidden="true">💬</span>
+            <span>¿Dudas?</span>
+        </button>
+    </aside>
+
     <!-- Dependencias por CDN (sin frameworks, compatible con GitHub Pages) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <script src="js/supabase.js"></script>
     <script src="js/ocr.js"></script>
     <script src="js/cliente.js"></script>
+    <script src="js/faq.js"></script>
 </body>
 </html>
