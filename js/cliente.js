@@ -3,7 +3,7 @@
  * Flujo completo del portal cliente de Fila Cero:
  * - Bienvenida institucional y métricas en vivo
  * - Registro validado (nombres, apellidos, celular de 9 dígitos, servicio)
- * - Elección de cola (general / preferencial con documento y OCR)
+ * - Elección de cola (general / preferencial con documento, OCR y validación IA opcional)
  * - Ticket digital actualizado en tiempo real con Supabase Realtime
  * - Alertas con sonido (Web Audio API) y vibración (navigator.vibrate)
  * - Cancelación de turno y alternativa ante rechazo preferencial
@@ -183,14 +183,12 @@
             };
 
             if (tipo === 'llamado') {
-                // Secuencia clara de 3 tonos ascendentes cuando es llamado a módulo
-                tocarNota(587.33, ahora, 0.2);       // Re5
-                tocarNota(783.99, ahora + 0.22, 0.2); // Sol5
-                tocarNota(987.77, ahora + 0.44, 0.35); // Si5
+                tocarNota(587.33, ahora, 0.2);
+                tocarNota(783.99, ahora + 0.22, 0.2);
+                tocarNota(987.77, ahora + 0.44, 0.35);
             } else {
-                // Aviso suave de 2 notas cuando faltan 2 turnos o menos
-                tocarNota(523.25, ahora, 0.16);       // Do5
-                tocarNota(659.25, ahora + 0.18, 0.22); // Mi5
+                tocarNota(523.25, ahora, 0.16);
+                tocarNota(659.25, ahora + 0.18, 0.22);
             }
         } catch (_e) {
             // Ignorar bloqueo de audio si el usuario aún no interactuó
@@ -403,7 +401,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Paso 3: Cola, condición preferencial, vista previa y envío con OCR
+    // Paso 3: Cola, condición preferencial, vista previa y envío con OCR + IA
     // ------------------------------------------------------------------------
 
     function obtenerColaSeleccionada() {
@@ -558,9 +556,10 @@
             let rutaDocumento = null;
             let textoOCR = null;
             let recomendacion = 'dudoso';
+            let resultadoIA = null;
 
             if (cola === 'preferencial') {
-                // 1. Ejecutar OCR en navegador (solo genera recomendación para el administrador)
+                // 1. Ejecutar OCR en navegador + validación orientativa con Gemini
                 const resultadoOCR = await OCR.analizarDocumento(
                     state.archivoSeleccionado,
                     {
@@ -573,6 +572,7 @@
 
                 textoOCR = resultadoOCR.textoOCR;
                 recomendacion = resultadoOCR.recomendacion;
+                resultadoIA = resultadoOCR.ia || null;
 
                 // 2. Subir archivo al bucket privado de Supabase Storage
                 actualizarProgresoOCR(100, 'Subiendo documento de forma segura...');
@@ -593,6 +593,23 @@
             });
 
             if (error) throw error;
+
+            // 4. Guardar recomendación IA si estuvo disponible (no bloqueante)
+            if (cola === 'preferencial' && resultadoIA) {
+                try {
+                    await FC.client.rpc('guardar_validacion_ia_turno', {
+                        p_turno_id: data.id,
+                        p_token: data.token_acceso,
+                        p_ia_recomendacion: resultadoIA.ia_recomendacion,
+                        p_ia_motivo: resultadoIA.ia_motivo,
+                        p_ia_tipo_documento: resultadoIA.ia_tipo_documento,
+                        p_ia_nombre_coincide: resultadoIA.ia_nombre_coincide,
+                        p_ia_disponible: Boolean(resultadoIA.ia_disponible)
+                    });
+                } catch (_errIA) {
+                    // Si falla el guardado de metadatos IA, la solicitud sigue en revisión
+                }
+            }
 
             await activarVistaTurnoEnVivo(data);
         } catch (err) {
@@ -692,7 +709,6 @@
             delante = prefDelante + genDelante;
         }
 
-        // Estimación considerando cantidad de módulos activos
         const minutos = Math.ceil(((delante + 1) * promMin) / modulos);
         return { delante, minutos };
     }
@@ -742,7 +758,6 @@
             dom['ticket-tiempo'].textContent = '--';
         }
 
-        // Banners y notificaciones de proximidad / llamado
         dom['alerta-llamado-turno'].classList.add('hidden');
         dom['panel-rechazo-preferencial'].classList.add('hidden');
         ocultarAlertaGlobal();
@@ -798,7 +813,6 @@
             detenerRealtimeYPolling();
         }
 
-        // Visibilidad de botones de acción
         const puedeCancelar = t.estado === 'pendiente_revision' || t.estado === 'en_espera';
         const yaTermino = ['finalizado', 'cancelado', 'rechazado'].includes(t.estado);
 
@@ -974,7 +988,6 @@
             irAPaso(2);
         });
 
-        // Solo permitir dígitos en el campo de celular
         dom['input-celular'].addEventListener('input', (e) => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9);
         });
@@ -1003,7 +1016,6 @@
         dom['btn-pasar-general'].addEventListener('click', sacarTurnoGeneralTrasRechazo);
         dom['btn-nuevo-turno'].addEventListener('click', reiniciarFlujoNuevoTurno);
 
-        // Cerrar modal al hacer clic en el fondo oscuro o presionar Escape
         const backdrop = dom['modal-cancelar'].querySelector('.modal__backdrop');
         if (backdrop) {
             backdrop.addEventListener('click', cerrarModalCancelar);
@@ -1014,7 +1026,6 @@
             }
         });
 
-        // Refrescar inmediatamente si el usuario vuelve a la pestaña del celular
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden && state.pasoActual === 4 && state.miTurno) {
                 refrescarDatosEnVivo();
