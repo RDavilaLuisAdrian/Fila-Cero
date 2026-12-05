@@ -28,6 +28,12 @@
         });
     }
 
+    function inicioDelDiaISO() {
+        const ahora = new Date();
+        ahora.setHours(0, 0, 0, 0);
+        return ahora.toISOString();
+    }
+
     function actualizarReloj() {
         const ahora = new Date();
         dom['tv-hora'].textContent = ahora.toLocaleTimeString('es-PE', {
@@ -79,12 +85,14 @@
         }
 
         try {
+            const desde = inicioDelDiaISO();
             const [config, turnosRes] = await Promise.all([
                 FC.obtenerConfiguracion(),
                 FC.client
                     .from('turnos_estado_publico')
                     .select('*')
                     .in('estado', ['en_espera', 'llamando', 'atendiendo'])
+                    .gte('creado_en', desde)
                     .order('creado_en', { ascending: true })
             ]);
 
@@ -136,13 +144,22 @@
             }
         }
 
-        // Turnos en módulos (llamando primero, luego atendiendo)
-        const enModulos = state.turnosPublicos
-            .filter((t) => t.estado === 'llamando' || t.estado === 'atendiendo')
-            .sort((a, b) => {
-                if (a.estado !== b.estado) return a.estado === 'llamando' ? -1 : 1;
-                return new Date(b.llamado_en || b.creado_en) - new Date(a.llamado_en || a.creado_en);
+        // Turnos en módulos: máximo 1 tarjeta por módulo (el más reciente)
+        const porModulo = new Map();
+        state.turnosPublicos
+            .filter((t) => (t.estado === 'llamando' || t.estado === 'atendiendo') && t.modulo !== null)
+            .sort((a, b) => new Date(b.llamado_en || b.creado_en) - new Date(a.llamado_en || a.creado_en))
+            .forEach((t) => {
+                const mod = Number(t.modulo);
+                if (!porModulo.has(mod)) {
+                    porModulo.set(mod, t);
+                }
             });
+
+        const enModulos = Array.from(porModulo.values()).sort((a, b) => {
+            if (a.estado !== b.estado) return a.estado === 'llamando' ? -1 : 1;
+            return Number(a.modulo) - Number(b.modulo);
+        });
 
         if (enModulos.length === 0) {
             dom['tv-lista-llamando'].innerHTML =
@@ -171,7 +188,7 @@
                 .join('');
         }
 
-        // Próximos en espera (ordenados por prioridad preferencial primero, luego general)
+        // Próximos en espera (preferencial primero si no está pausada, luego general)
         const prefPausada = Boolean(state.config && state.config.cola_preferencial_pausada);
         const enEspera = state.turnosPublicos
             .filter((t) => t.estado === 'en_espera')

@@ -251,6 +251,11 @@
     // ------------------------------------------------------------------------
     // Carga inicial de institución, servicios y cola pública
     // ------------------------------------------------------------------------
+    function inicioDelDiaISO() {
+        const ahora = new Date();
+        ahora.setHours(0, 0, 0, 0);
+        return ahora.toISOString();
+    }
 
     async function cargarDatosIniciales() {
         if (!FC.estaConfigurado()) {
@@ -267,6 +272,7 @@
                     .from('turnos_estado_publico')
                     .select('*')
                     .in('estado', ['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'])
+                    .gte('creado_en', inicioDelDiaISO())
                     .order('creado_en', { ascending: true })
             ]);
 
@@ -651,6 +657,7 @@
                     .from('turnos_estado_publico')
                     .select('*')
                     .in('estado', ['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'])
+                    .gte('creado_en', inicioDelDiaISO())
                     .order('creado_en', { ascending: true }),
                 FC.obtenerConfiguracion()
             ]);
