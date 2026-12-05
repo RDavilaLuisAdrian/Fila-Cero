@@ -609,4 +609,37 @@
     .charts-grid {
         grid-template-columns: 1fr 1fr;
     }
+    /* Etiquetas y bloque de análisis orientativo IA en solicitudes */
+.request-card__badges {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.rec-badge--na {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.ia-summary-box {
+    background: var(--color-primary-soft);
+    border: 1px solid var(--color-primary-light);
+    border-radius: var(--radius-sm);
+    padding: 0.65rem 0.8rem;
+    font-size: 0.84rem;
+    margin-bottom: 0.75rem;
+    line-height: 1.45;
+}
+
+.ia-summary-box--off {
+    background: var(--color-surface-muted);
+    border-color: var(--color-border);
+    color: var(--color-text-muted);
+}
+
+.ia-summary-box p {
+    margin: 0.25rem 0 0;
+}
 }
