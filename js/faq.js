@@ -1028,11 +1028,9 @@
             state.holdStartX = clientX;
             state.holdStartY = clientY;
 
-            // Mostrar el anillo tras 150ms para no parpadear en clics rápidos
             state.holdShowTimer = global.setTimeout(() => {
                 if (!state.holdEnCurso) return;
                 ring.classList.remove('hidden');
-                // Reiniciar animación CSS
                 ring.classList.remove('is-holding');
                 void ring.offsetWidth;
                 ring.classList.add('is-holding');
@@ -1052,7 +1050,19 @@
             }, HOLD_DURATION_MS);
         };
 
-        // Touch + Mouse unificados con Pointer Events (y respaldo touch/mouse)
+        // Bloquear menú contextual de Android/iOS y selección al mantener presionado en Inicio
+        zonaInicio.addEventListener('contextmenu', (e) => {
+            if (state.holdEnCurso || (!state.modoVozActivo && detectarPasoVisible() === 1)) {
+                e.preventDefault();
+            }
+        });
+
+        zonaInicio.addEventListener('selectstart', (e) => {
+            if (state.holdEnCurso) {
+                e.preventDefault();
+            }
+        });
+
         zonaInicio.addEventListener('pointerdown', (e) => {
             if (e.button && e.button !== 0) return;
             iniciarHold(e.clientX, e.clientY, e.target);
@@ -1062,7 +1072,7 @@
             if (!state.holdEnCurso) return;
             const dx = Math.abs(e.clientX - state.holdStartX);
             const dy = Math.abs(e.clientY - state.holdStartY);
-            if (dx > 14 || dy > 14) {
+            if (dx > 22 || dy > 22) {
                 cancelarHold();
             }
         });

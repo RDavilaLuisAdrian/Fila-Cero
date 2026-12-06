@@ -79,6 +79,15 @@
 /* ----------------------------------------------------------------------------
    Anillo de progreso para pulsación larga de 2 segundos (touch y mouse)
    ---------------------------------------------------------------------------- */
+
+/* Evita menú contextual / selección al mantener 2s en celular, manteniendo el scroll vertical */
+#paso-1 {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: pan-y;
+}
+
 .filito-hold-ring {
     position: fixed;
     left: 50%;
