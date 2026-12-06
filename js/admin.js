@@ -382,7 +382,7 @@
                                         <div class="section-meta">Solicitado a las ${formatearHora(sol.creado_en)} · Origen: ${FC.escaparHTML(origenTxt)}</div>
                                     </div>
                                     <div class="request-card__badges">
-                                        <span class="rec-badge rec-badge--presencial">VERIFICACIÓN PRESENCIAL · SIN IA</span>
+                                        ${sol.origen_solicitud === 'voz' ? '<span class="rec-badge rec-badge--presencial">VERIFICACIÓN PRESENCIAL · SIN IA · POR VOZ</span>' : '<span class="rec-badge rec-badge--presencial">VERIFICACIÓN PRESENCIAL · SIN IA</span>'}
                                     </div>
                                 </div>
 

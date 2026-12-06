@@ -1,5 +1,5 @@
 /* ============================================================================
-   FILA CERO - Filito 3D-Glossy: Mascota Oficial y Asistente Virtual
+   FILA CERO - Filito 3D-Glossy, Modo de Voz Completo y Subtítulos
    ============================================================================ */
 
 :root {
@@ -13,7 +13,7 @@
     --filito-celebrate: #18B27A;
 }
 
-/* Barra superior de accesibilidad por voz (al inicio de la página) */
+/* Barra superior de accesibilidad por voz */
 .voice-assist-bar {
     max-width: 1120px;
     margin: 0 auto var(--space-4);
@@ -62,11 +62,195 @@
     color: var(--color-text-muted);
 }
 
+.voice-assist-bar__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
 .voice-assist-bar__btn.is-active {
     background: var(--gradient-pref);
     color: var(--color-surface);
     border-color: transparent;
     box-shadow: 0 6px 18px rgba(124, 92, 255, 0.28);
+}
+
+/* ----------------------------------------------------------------------------
+   Anillo de progreso para pulsación larga de 2 segundos (touch y mouse)
+   ---------------------------------------------------------------------------- */
+.filito-hold-ring {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 90;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    background: rgba(11, 36, 71, 0.9);
+    color: var(--color-surface);
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+    border: 1.5px solid var(--color-sky);
+    box-shadow: 0 18px 40px rgba(11, 36, 71, 0.38);
+    backdrop-filter: blur(6px);
+}
+
+.filito-hold-ring__svg {
+    width: 84px;
+    height: 84px;
+    transform: rotate(-90deg);
+}
+
+.filito-hold-ring__track {
+    fill: none;
+    stroke: rgba(124, 196, 248, 0.25);
+    stroke-width: 7;
+}
+
+.filito-hold-ring__fill {
+    fill: none;
+    stroke: var(--color-sky);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-dasharray: 226.19; /* 2 * pi * 36 */
+    stroke-dashoffset: 226.19;
+}
+
+.filito-hold-ring.is-holding .filito-hold-ring__fill {
+    animation: filito-hold-fill 2s linear forwards;
+}
+
+.filito-hold-ring__text {
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-align: center;
+    max-width: 190px;
+}
+
+@keyframes filito-hold-fill {
+    from { stroke-dashoffset: 226.19; }
+    to { stroke-dashoffset: 0; }
+}
+
+/* ----------------------------------------------------------------------------
+   HUD de Modo de Voz: Subtítulos, Estado (escuchando/hablando/pensando) y Salida
+   ---------------------------------------------------------------------------- */
+.filito-voz-hud {
+    max-width: 1120px;
+    margin: 0 auto var(--space-4);
+    background: linear-gradient(155deg, #0B2447 0%, #153E82 100%);
+    color: var(--color-surface);
+    border: 1.5px solid var(--color-sky);
+    border-radius: var(--radius-lg);
+    padding: var(--space-4) var(--space-5);
+    box-shadow: 0 14px 36px rgba(11, 36, 71, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    animation: step-enter var(--dur-base) var(--ease-out) both;
+}
+
+.filito-voz-hud__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+}
+
+.filito-voz-estado {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 6px 14px;
+    border-radius: var(--radius-pill);
+    font-size: 0.84rem;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(124, 196, 248, 0.5);
+    color: var(--color-surface);
+}
+
+.filito-voz-estado--escuchando {
+    background: var(--gradient-pref);
+    border-color: #FFFFFF;
+    box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.35);
+}
+
+.filito-voz-estado--hablando {
+    background: var(--color-primary);
+    border-color: var(--color-sky);
+}
+
+.filito-voz-estado--pensando {
+    background: rgba(245, 165, 36, 0.26);
+    border-color: var(--color-warning);
+}
+
+.filito-voz-estado--error {
+    background: rgba(229, 72, 77, 0.28);
+    border-color: var(--color-danger);
+}
+
+.filito-voz-hud__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.filito-voz-hud__salir {
+    background: var(--color-surface);
+    color: var(--color-primary-dark);
+    border-color: transparent;
+}
+
+.filito-voz-hud__salir:hover:not(:disabled) {
+    background: var(--color-sky);
+}
+
+.filito-voz-subtitles {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+}
+
+.filito-sub-box {
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(124, 196, 248, 0.28);
+    border-radius: var(--radius-sm);
+    padding: var(--space-3);
+}
+
+.filito-sub-box--user {
+    background: rgba(124, 196, 248, 0.14);
+}
+
+.filito-sub-box__label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-sky);
+    margin-bottom: 3px;
+}
+
+.filito-sub-box__text {
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.45;
+    color: var(--color-surface);
+}
+
+@media (min-width: 720px) {
+    .filito-voz-subtitles {
+        grid-template-columns: 1.35fr 0.65fr;
+    }
 }
 
 /* ----------------------------------------------------------------------------
@@ -88,9 +272,7 @@
     pointer-events: auto;
 }
 
-/* ----------------------------------------------------------------------------
-   Botón flotante (cuando el chat está cerrado)
-   ---------------------------------------------------------------------------- */
+/* Botón flotante (cuando el chat está cerrado) */
 .faq-fab {
     position: relative;
     display: inline-flex;
@@ -195,14 +377,33 @@
     animation: filito-wave-left 0.7s ease-in-out 4;
 }
 
+.filito--attentive {
+    border-color: var(--filito-listening);
+    box-shadow: 0 10px 26px rgba(124, 92, 255, 0.35), 0 0 0 6px rgba(124, 92, 255, 0.28);
+}
+
 .filito--attentive .filito-eyes {
     animation: none;
     transform: scale(1.08);
 }
 
 .filito--attentive .filito-svg {
-    transform: rotate(-3deg) scale(1.03);
+    transform: rotate(-3deg) scale(1.04);
     transition: transform 0.25s ease;
+}
+
+.filito--thinking .filito-svg {
+    transform: rotate(4deg) translateY(-2px);
+    transition: transform 0.25s ease;
+}
+
+.filito--thinking .filito-eyes {
+    animation: filito-eye-look 1.6s infinite ease-in-out;
+}
+
+.filito--celebrate {
+    border-color: var(--filito-celebrate);
+    box-shadow: 0 12px 28px rgba(24, 178, 122, 0.38), 0 0 0 7px rgba(24, 178, 122, 0.3);
 }
 
 .filito--celebrate .filito-sparkles {
@@ -252,7 +453,7 @@
 }
 
 /* ----------------------------------------------------------------------------
-   Ventana principal de chat (estilo del mockup)
+   Ventana principal de chat
    ---------------------------------------------------------------------------- */
 .faq-panel {
     width: min(420px, calc(100vw - 1.5rem));
@@ -270,17 +471,10 @@
 }
 
 @keyframes faq-panel-enter {
-    from {
-        opacity: 0;
-        transform: translateY(14px) scale(0.97);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Encabezado azul con badge de voz y "En línea" */
 .faq-panel__header {
     background: var(--gradient-brand);
     color: var(--color-surface);
@@ -365,9 +559,6 @@
     background: rgba(255, 255, 255, 0.16);
 }
 
-/* ----------------------------------------------------------------------------
-   Mensajes y chips de sugerencia (estilo del mockup)
-   ---------------------------------------------------------------------------- */
 .faq-messages {
     flex: 1;
     overflow-y: auto;
@@ -489,9 +680,6 @@
     cursor: not-allowed;
 }
 
-/* ----------------------------------------------------------------------------
-   Escenario inferior: Píldora de Voz + Input flotante + Filito 3D grande
-   ---------------------------------------------------------------------------- */
 .faq-stage {
     position: relative;
     padding: 8px 14px 14px;
@@ -510,7 +698,6 @@
     z-index: 2;
 }
 
-/* Píldora "Asistencia por Voz" con switch visual */
 .faq-voice-pill {
     align-self: flex-end;
     display: inline-flex;
@@ -552,7 +739,6 @@
     color: #FFFFFF;
 }
 
-/* Caja flotante redondeada del input + enviar + micrófono */
 .faq-form {
     display: flex;
     flex-direction: column;
@@ -607,7 +793,7 @@
     cursor: pointer;
     flex-shrink: 0;
     box-shadow: 0 4px 12px rgba(30, 91, 216, 0.28);
-    transition: transform var(--dur-fast) ease, filter var(--dur-fast) ease;
+    transition: transform var(--dur-fast) ease;
 }
 
 .faq-send-circle:hover:not(:disabled) {
@@ -663,7 +849,6 @@
     font-weight: 600;
 }
 
-/* Filito grande en el escenario inferior derecho */
 .faq-stage__mascot {
     width: 108px;
     height: 112px;
@@ -680,7 +865,6 @@
     filter: drop-shadow(0 10px 16px rgba(11, 36, 71, 0.16));
 }
 
-/* Móvil 360px */
 @media (max-width: 440px) {
     .faq-widget {
         right: var(--space-3);
@@ -709,6 +893,7 @@
     .filito-eyes,
     .filito-arm-left,
     .filito--celebrate .filito-svg,
+    .filito-hold-ring.is-holding .filito-hold-ring__fill,
     .faq-panel,
     .faq-msg-row,
     .faq-msg--typing,

@@ -1131,6 +1131,61 @@
         global.addEventListener('beforeunload', detenerRealtimeYPolling);
     }
 
+    // API pública interna para que el modo de voz de Filito reutilice la lógica exacta de cliente.js
+    global.FilaCeroCliente = {
+        obtenerServiciosDisponibles: () => state.servicios.slice(),
+        estaConfigurado: () => FC.estaConfigurado(),
+        tieneTurnoActivoGuardado: () => Boolean(state.miTurno),
+        crearTurnoDesdeVoz: async ({ nombres, apellidos, celular, servicio, cola, condicion }) => {
+            if (!FC.estaConfigurado()) {
+                throw new Error('Supabase aún no está configurado en js/supabase.js.');
+            }
+
+            if (dom['input-nombres']) dom['input-nombres'].value = nombres;
+            if (dom['input-apellidos']) dom['input-apellidos'].value = apellidos;
+            if (dom['input-celular']) dom['input-celular'].value = celular;
+            if (dom['select-servicio']) dom['select-servicio'].value = servicio;
+
+            state.datosRegistro = { nombres, apellidos, celular, servicio };
+
+            if (cola === 'preferencial') {
+                if (dom['cola-preferencial']) dom['cola-preferencial'].checked = true;
+                if (dom['select-condicion']) dom['select-condicion'].value = condicion;
+                actualizarUICola();
+
+                const { data, error } = await FC.client.rpc('crear_turno_provisional_presencial', {
+                    p_nombre: nombres,
+                    p_apellidos: apellidos,
+                    p_celular: celular,
+                    p_servicio: servicio,
+                    p_condicion: condicion,
+                    p_origen: 'voz'
+                });
+                if (error) throw error;
+                await activarVistaTurnoEnVivo(data);
+                return data;
+            }
+
+            if (dom['cola-general']) dom['cola-general'].checked = true;
+            actualizarUICola();
+
+            const { data, error } = await FC.client.rpc('crear_turno_cliente', {
+                p_nombre: nombres,
+                p_apellidos: apellidos,
+                p_celular: celular,
+                p_servicio: servicio,
+                p_cola: 'general',
+                p_condicion: null,
+                p_documento_url: null,
+                p_texto_ocr: null,
+                p_recomendacion: 'dudoso'
+            });
+            if (error) throw error;
+            await activarVistaTurnoEnVivo(data);
+            return data;
+        }
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
         cacheDOM();
         enlazarEventos();

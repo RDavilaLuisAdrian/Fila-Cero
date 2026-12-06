@@ -54,6 +54,7 @@
 
         <div id="alerta-global" class="alert hidden" role="status" aria-live="polite"></div>
 
+        <!-- Asistencia por voz (activable con botón o manteniendo presionado 2s en inicio) -->
         <section class="voice-assist-bar" aria-label="Asistencia por voz de Filito">
             <div class="voice-assist-bar__info">
                 <span class="voice-assist-bar__icon" aria-hidden="true">
@@ -64,14 +65,55 @@
                     </svg>
                 </span>
                 <div>
-                    <p class="voice-assist-bar__title">Asistencia guiada por voz con Filito</p>
-                    <p id="voz-accesible-estado" class="voice-assist-bar__desc">Especial para personas con discapacidad visual o quienes prefieran escuchar indicaciones.</p>
+                    <p class="voice-assist-bar__title">Asistencia por voz con Filito</p>
+                    <p id="voz-accesible-estado" class="voice-assist-bar__desc">Mantén presionada la pantalla 2 segundos o pulsa el botón para sacar tu turno hablando.</p>
                 </div>
             </div>
-            <button type="button" id="btn-activar-voz-accesible" class="btn btn--sm btn--secondary voice-assist-bar__btn" aria-pressed="false">
-                🔊 Activar guía por voz con Filito
-            </button>
+            <div class="voice-assist-bar__actions">
+                <button type="button" id="btn-activar-voz-accesible" class="btn btn--sm btn--secondary voice-assist-bar__btn" aria-pressed="false">
+                    🔊 Asistencia por voz
+                </button>
+                <button type="button" id="btn-salir-voz-barra" class="btn btn--sm btn--ghost hidden">
+                    Salir del modo de voz
+                </button>
+            </div>
         </section>
+
+        <!-- HUD de subtítulos y estado del modo de voz -->
+        <section id="filito-voz-hud" class="filito-voz-hud hidden" aria-label="Subtítulos y estado del asistente por voz" aria-live="polite">
+            <div class="filito-voz-hud__top">
+                <span id="filito-voz-estado-chip" class="filito-voz-estado">
+                    <span id="filito-voz-estado-texto">Modo de voz activo</span>
+                </span>
+                <div class="filito-voz-hud__actions">
+                    <button type="button" id="btn-voz-reintentar-mic" class="btn btn--sm btn--secondary hidden">
+                        🎙️ Volver a escuchar
+                    </button>
+                    <button type="button" id="btn-salir-voz-hud" class="btn btn--sm filito-voz-hud__salir">
+                        Salir del modo de voz
+                    </button>
+                </div>
+            </div>
+            <div class="filito-voz-subtitles">
+                <div class="filito-sub-box">
+                    <span class="filito-sub-box__label">Filito dice</span>
+                    <p id="filito-voz-subtitulo-bot" class="filito-sub-box__text">Iniciando asistente por voz...</p>
+                </div>
+                <div class="filito-sub-box filito-sub-box--user">
+                    <span class="filito-sub-box__label">Entendí de ti</span>
+                    <p id="filito-voz-subtitulo-user" class="filito-sub-box__text">—</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Anillo de progreso al mantener presionado 2 segundos -->
+        <div id="filito-hold-ring" class="filito-hold-ring hidden" aria-hidden="true">
+            <svg class="filito-hold-ring__svg" viewBox="0 0 84 84">
+                <circle class="filito-hold-ring__track" cx="42" cy="42" r="36"/>
+                <circle class="filito-hold-ring__fill" cx="42" cy="42" r="36"/>
+            </svg>
+            <span class="filito-hold-ring__text">Mantén presionado para activar el modo de voz…</span>
+        </div>
 
         <nav class="stepper" aria-label="Progreso de solicitud de turno">
             <ol class="stepper__list">
