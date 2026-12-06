@@ -3,73 +3,122 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0d9488">
+    <meta name="theme-color" content="#1E5BD8">
     <title>Fila Cero | Acceso Personal</title>
+    <!-- Imagen reservada: imagenes/favicon.png (32x32 / 64x64 Retina) - Ícono de pestaña -->
+    <link rel="icon" type="image/png" href="imagenes/favicon.png">
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/admin.css">
 </head>
 <body class="login-page">
+    <a class="skip-link" href="#form-login">Ir al formulario de ingreso</a>
+
     <main class="login-shell">
-        <div class="card login-card">
-            <div class="login-card__header">
-                <div class="brand brand--center">
-                    <span class="brand__logo" aria-hidden="true">
-                        <svg viewBox="0 0 36 36" width="40" height="40" fill="none">
-                            <rect width="36" height="36" rx="10" fill="currentColor" fill-opacity="0.14"/>
-                            <path d="M11 11h14M11 18h10M11 25h6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
-                            <circle cx="24.5" cy="23.5" r="4.5" fill="currentColor"/>
-                        </svg>
-                    </span>
-                    <div>
-                        <h1 class="brand__title">Fila Cero</h1>
-                        <p class="brand__slogan">menos espera, más tiempo para ti</p>
+        <div class="login-bento">
+            <!-- Panel editorial izquierdo (identidad y resumen del sistema) -->
+            <section class="login-showcase" aria-hidden="true">
+                <div>
+                    <div class="editorial-meta">
+                        <span>Fila Cero · Consola</span>
+                        <span>Acceso seguro</span>
                     </div>
-                </div>
-                <p class="login-card__subtitle">Panel administrativo · Inicio de sesión</p>
-            </div>
 
-            <div id="login-alerta-config" class="alert alert--warning hidden" role="alert">
-                Falta configurar <code>TU_SUPABASE_URL</code> y <code>TU_SUPABASE_ANON_KEY</code> en <code>js/supabase.js</code>.
-            </div>
+                    <div class="brand login-brand">
+                        <!-- Imagen reservada: imagenes/logo.svg (44x44 / 88x88) - Logotipo oficial -->
+                        <img
+                            src="imagenes/logo.svg"
+                            alt=""
+                            class="brand__logo-img hidden"
+                            width="44"
+                            height="44"
+                            onload="this.classList.remove('hidden');this.nextElementSibling.classList.add('hidden')"
+                            onerror="this.classList.add('hidden')"
+                        >
+                        <span class="brand__logo">
+                            <svg viewBox="0 0 40 40" width="44" height="44" fill="none">
+                                <path d="M12 13h16M12 20h11M12 27h7" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+                                <circle cx="27.5" cy="26.5" r="4.5" fill="#7CC4F8"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <p class="brand__title">Fila Cero</p>
+                            <p class="brand__slogan">menos espera, más tiempo para ti</p>
+                        </div>
+                    </div>
 
-            <div id="login-error" class="alert alert--danger hidden" role="alert"></div>
-
-            <form id="form-login" novalidate>
-                <div class="form-group">
-                    <label for="login-email" class="form-label">Correo electrónico</label>
-                    <input
-                        type="email"
-                        id="login-email"
-                        class="form-control"
-                        placeholder="admin@institucion.pe"
-                        autocomplete="email"
-                        required
-                    >
-                </div>
-
-                <div class="form-group">
-                    <label for="login-password" class="form-label">Contraseña</label>
-                    <input
-                        type="password"
-                        id="login-password"
-                        class="form-control"
-                        placeholder="••••••••"
-                        autocomplete="current-password"
-                        required
-                    >
+                    <h2 class="login-showcase__title">Control total de colas, módulos y revisión prioritaria.</h2>
+                    <p class="login-showcase__text">
+                        Supervisa las filas en tiempo real, valida solicitudes preferenciales asistidas por OCR e IA y coordina cada ventanilla desde un solo lugar.
+                    </p>
                 </div>
 
-                <button type="submit" id="btn-login" class="btn btn--primary btn--full btn--lg">
-                    <span class="btn__text">Ingresar al panel</span>
-                    <span class="btn__spinner hidden" aria-hidden="true"></span>
-                </button>
-            </form>
+                <!-- Ilustración SVG inline de consola segura -->
+                <div class="login-showcase__art">
+                    <svg viewBox="0 0 300 130" width="300" height="130" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="8" y="10" width="284" height="110" rx="18" fill="rgba(255,255,255,0.10)" stroke="rgba(124,196,248,0.45)" stroke-width="1.5"/>
+                        <rect x="26" y="28" width="96" height="74" rx="12" fill="#FFFFFF" fill-opacity="0.14"/>
+                        <rect x="38" y="42" width="52" height="10" rx="5" fill="#7CC4F8"/>
+                        <rect x="38" y="60" width="72" height="26" rx="8" fill="#FFFFFF" fill-opacity="0.9"/>
+                        <rect x="138" y="28" width="136" height="32" rx="10" fill="#FFFFFF" fill-opacity="0.14"/>
+                        <circle cx="156" cy="44" r="6" fill="#18B27A"/>
+                        <rect x="170" y="40" width="84" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.85"/>
+                        <rect x="138" y="70" width="136" height="32" rx="10" fill="#7C5CFF" fill-opacity="0.45"/>
+                        <rect x="150" y="82" width="94" height="8" rx="4" fill="#FFFFFF"/>
+                    </svg>
+                </div>
+            </section>
 
-            <div class="login-card__footer">
-                <a href="index.html">← Volver al portal cliente</a>
-                <span aria-hidden="true">·</span>
-                <a href="pantalla.html">Ver pantalla pública</a>
-            </div>
+            <!-- Tarjeta del formulario de acceso -->
+            <section class="card login-card" aria-labelledby="login-titulo">
+                <div class="login-card__header">
+                    <span class="editorial-kicker">Acceso administrativo</span>
+                    <h1 id="login-titulo" class="card__title">Iniciar sesión</h1>
+                    <p class="login-card__subtitle">Ingresa con tu cuenta autorizada de personal.</p>
+                </div>
+
+                <div id="login-alerta-config" class="alert alert--warning hidden" role="alert">
+                    Falta configurar <code>TU_SUPABASE_URL</code> y <code>TU_SUPABASE_ANON_KEY</code> en <code>js/supabase.js</code>.
+                </div>
+
+                <div id="login-error" class="alert alert--danger hidden" role="alert"></div>
+
+                <form id="form-login" novalidate>
+                    <div class="form-group">
+                        <label for="login-email" class="form-label">Correo electrónico <span class="required">*</span></label>
+                        <input
+                            type="email"
+                            id="login-email"
+                            class="form-control"
+                            placeholder="admin@institucion.pe"
+                            autocomplete="email"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="login-password" class="form-label">Contraseña <span class="required">*</span></label>
+                        <input
+                            type="password"
+                            id="login-password"
+                            class="form-control"
+                            placeholder="••••••••"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" id="btn-login" class="btn btn--primary btn--full btn--lg">
+                        <span class="btn__text">Ingresar al panel</span>
+                        <span class="btn__spinner hidden" aria-hidden="true"></span>
+                    </button>
+                </form>
+
+                <div class="login-card__footer">
+                    <a href="index.html">← Portal cliente</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="pantalla.html">Pantalla pública</a>
+                </div>
+            </section>
         </div>
     </main>
 

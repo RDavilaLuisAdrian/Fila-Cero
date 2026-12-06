@@ -3,19 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0f766e">
+    <meta name="theme-color" content="#1E5BD8">
     <title>Fila Cero | Pantalla Pública de Turnos</title>
+    <!-- Imagen reservada: imagenes/favicon.png (32x32 / 64x64 Retina) - Ícono de pestaña -->
+    <link rel="icon" type="image/png" href="imagenes/favicon.png">
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/pantalla.css">
 </head>
 <body class="tv-body">
     <header class="tv-header">
         <div class="tv-header__brand">
+            <!-- Imagen reservada: imagenes/logo.svg (48x48 / 96x96) - Logotipo oficial en pantalla TV -->
+            <img
+                src="imagenes/logo.svg"
+                alt="Logotipo Fila Cero"
+                class="tv-logo-img hidden"
+                width="48"
+                height="48"
+                onload="this.classList.remove('hidden');this.nextElementSibling.classList.add('hidden')"
+                onerror="this.classList.add('hidden')"
+            >
             <span class="tv-logo" aria-hidden="true">
-                <svg viewBox="0 0 36 36" width="44" height="44" fill="none">
-                    <rect width="36" height="36" rx="10" fill="#ffffff" fill-opacity="0.18"/>
-                    <path d="M11 11h14M11 18h10M11 25h6" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
-                    <circle cx="24.5" cy="23.5" r="4.5" fill="#ffffff"/>
+                <svg viewBox="0 0 40 40" width="44" height="44" fill="none">
+                    <path d="M12 13h16M12 20h11M12 27h7" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+                    <circle cx="27.5" cy="26.5" r="4.5" fill="#7CC4F8"/>
                 </svg>
             </span>
             <div>
@@ -49,7 +60,8 @@
             </div>
 
             <div id="tv-lista-llamando" class="tv-calling-grid">
-                <div class="tv-empty">Esperando el siguiente llamado...</div>
+                <div class="skeleton skeleton-card" aria-hidden="true"></div>
+                <div class="skeleton skeleton-card" aria-hidden="true"></div>
             </div>
         </section>
 
@@ -61,10 +73,20 @@
             </div>
 
             <div id="tv-lista-espera" class="tv-waiting-list">
-                <div class="tv-empty">No hay turnos en espera.</div>
+                <div class="skeleton skeleton-line" aria-hidden="true"></div>
+                <div class="skeleton skeleton-line" aria-hidden="true"></div>
+                <div class="skeleton skeleton-line" aria-hidden="true"></div>
             </div>
 
             <div class="tv-qr-footer">
+                <span class="tv-qr-footer__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7" rx="1"/>
+                        <rect x="14" y="3" width="7" height="7" rx="1"/>
+                        <rect x="3" y="14" width="7" height="7" rx="1"/>
+                        <path d="M14 14h3v3h-3zM19 19h2v2h-2zM14 20h3"/>
+                    </svg>
+                </span>
                 <p>Escanea el código QR de ingreso desde tu celular para sacar turno sin hacer fila.</p>
             </div>
         </aside>

@@ -3,12 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0d9488">
+    <meta name="theme-color" content="#1E5BD8">
     <title>Fila Cero | Panel de Administrador</title>
+    <!-- Imagen reservada: imagenes/favicon.png (32x32 / 64x64 Retina) - Ícono de pestaña -->
+    <link rel="icon" type="image/png" href="../imagenes/favicon.png">
     <link rel="stylesheet" href="../css/styles.css">
     <link rel="stylesheet" href="../css/admin.css">
 </head>
 <body class="admin-body">
+    <a class="skip-link" href="#admin-contenido">Ir al panel de control</a>
+
     <!-- Pantalla de verificación de sesión antes de mostrar contenido protegido -->
     <div id="admin-auth-gate" class="auth-gate">
         <div class="card auth-gate__card">
@@ -22,11 +26,20 @@
         <header class="topbar admin-topbar">
             <div class="admin-container topbar__inner">
                 <div class="brand">
+                    <!-- Imagen reservada: imagenes/logo.svg (44x44 / 88x88) - Logotipo oficial en panel -->
+                    <img
+                        src="../imagenes/logo.svg"
+                        alt="Logotipo Fila Cero"
+                        class="brand__logo-img hidden"
+                        width="44"
+                        height="44"
+                        onload="this.classList.remove('hidden');this.nextElementSibling.classList.add('hidden')"
+                        onerror="this.classList.add('hidden')"
+                    >
                     <span class="brand__logo" aria-hidden="true">
-                        <svg viewBox="0 0 36 36" width="36" height="36" fill="none">
-                            <rect width="36" height="36" rx="10" fill="currentColor" fill-opacity="0.14"/>
-                            <path d="M11 11h14M11 18h10M11 25h6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
-                            <circle cx="24.5" cy="23.5" r="4.5" fill="currentColor"/>
+                        <svg viewBox="0 0 40 40" width="44" height="44" fill="none">
+                            <path d="M12 13h16M12 20h11M12 27h7" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+                            <circle cx="27.5" cy="26.5" r="4.5" fill="#7CC4F8"/>
                         </svg>
                     </span>
                     <div>
@@ -51,7 +64,7 @@
             </div>
         </header>
 
-        <main class="admin-container admin-main">
+        <main id="admin-contenido" class="admin-container admin-main">
             <!-- Alertas operativas -->
             <div id="admin-alerta" class="alert hidden" role="status" aria-live="polite"></div>
 
@@ -61,6 +74,7 @@
             <section class="card admin-controls-card" aria-labelledby="titulo-controles">
                 <div class="admin-controls">
                     <div class="admin-controls__primary">
+                        <span class="editorial-kicker">Centro de mando en vivo</span>
                         <h1 id="titulo-controles" class="admin-section-title">Control de atención</h1>
                         <p class="admin-section-sub">Prioridad automática a la cola preferencial cuando no está pausada.</p>
                         <button type="button" id="btn-llamar-siguiente" class="btn btn--primary btn--lg">
@@ -69,21 +83,21 @@
                     </div>
 
                     <div class="admin-controls__toggles">
-                        <div class="control-box">
+                        <div class="control-box control-box--pref">
                             <span class="control-box__label">Cola Preferencial</span>
                             <button type="button" id="btn-toggle-pref" class="btn btn--sm btn--secondary">
                                 Pausar preferencial
                             </button>
                         </div>
 
-                        <div class="control-box">
+                        <div class="control-box control-box--gen">
                             <span class="control-box__label">Cola General</span>
                             <button type="button" id="btn-toggle-gen" class="btn btn--sm btn--secondary">
                                 Pausar general
                             </button>
                         </div>
 
-                        <div class="control-box">
+                        <div class="control-box control-box--mod">
                             <span class="control-box__label">Módulos activos</span>
                             <div class="module-stepper">
                                 <button type="button" id="btn-modulo-menos" class="btn btn--sm btn--ghost" aria-label="Reducir módulos">−</button>
@@ -103,28 +117,35 @@
                     <h2 id="titulo-modulos" class="admin-section-title">Módulos de atención</h2>
                     <span id="resumen-modulos" class="section-meta">--</span>
                 </div>
-                <div id="grid-modulos" class="modules-grid"></div>
+                <div id="grid-modulos" class="modules-grid">
+                    <!-- Skeletons iniciales mientras carga Supabase -->
+                    <div class="skeleton skeleton-card" aria-hidden="true"></div>
+                    <div class="skeleton skeleton-card" aria-hidden="true"></div>
+                    <div class="skeleton skeleton-card" aria-hidden="true"></div>
+                </div>
             </section>
 
             <!-- =============================================================
-                 REVISIÓN DE SOLICITUDES PREFERENCIALES (OCR + DOCUMENTO)
+                 REVISIÓN DE SOLICITUDES PREFERENCIALES (OCR + IA + DOCUMENTO)
                  ============================================================= -->
             <section class="admin-section" aria-labelledby="titulo-solicitudes">
                 <div class="section-heading">
                     <h2 id="titulo-solicitudes" class="admin-section-title">
                         Solicitudes preferenciales pendientes
-                        <span id="badge-solicitudes-count" class="count-badge">0</span>
+                        <span id="badge-solicitudes-count" class="count-badge count-badge--pref">0</span>
                     </h2>
-                    <span class="section-meta">El OCR orienta la revisión; la decisión final siempre es tuya.</span>
+                    <span class="section-meta">El OCR y la IA orientan la revisión; la decisión final siempre es tuya.</span>
                 </div>
-                <div id="lista-solicitudes" class="requests-grid"></div>
+                <div id="lista-solicitudes" class="requests-grid">
+                    <div class="skeleton skeleton-card" aria-hidden="true"></div>
+                </div>
             </section>
 
             <!-- =============================================================
                  COLAS EN TIEMPO REAL (PREFERENCIAL Y GENERAL)
                  ============================================================= -->
             <section class="admin-section queues-split" aria-label="Colas en espera">
-                <div class="card queue-panel">
+                <div class="card queue-panel queue-panel--pref">
                     <div class="queue-panel__head">
                         <div>
                             <h2 class="admin-section-title">Cola Preferencial</h2>
@@ -135,7 +156,7 @@
                     <div id="lista-cola-pref" class="queue-list"></div>
                 </div>
 
-                <div class="card queue-panel">
+                <div class="card queue-panel queue-panel--gen">
                     <div class="queue-panel__head">
                         <div>
                             <h2 class="admin-section-title">Cola General</h2>
@@ -192,7 +213,7 @@
             </section>
 
             <!-- =============================================================
-                 REGISTRO DE ACCIONES (AUDITORÍA)
+                 REGISTRO DE ACCIONES (AUDITORÍA CON CABECERA FIJA)
                  ============================================================= -->
             <section class="admin-section" aria-labelledby="titulo-auditoria">
                 <div class="section-heading">
@@ -228,7 +249,7 @@
         <div class="modal__content card">
             <h3 id="modal-rechazar-titulo" class="card__title">Rechazar solicitud preferencial</h3>
             <p class="card__subtitle">El ciudadano recibirá este motivo y podrá sacar un turno en la cola general.</p>
-            <div class="form-group" style="margin-top: 1rem;">
+            <div class="form-group" style="margin-top: 16px;">
                 <label for="input-motivo-rechazo" class="form-label">Motivo del rechazo</label>
                 <textarea
                     id="input-motivo-rechazo"
