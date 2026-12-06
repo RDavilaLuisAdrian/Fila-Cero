@@ -1649,4 +1649,22 @@ body {
         animation: none !important;
         transition: none !important;
     }
+/* Ajuste visual para tus imágenes propias (logo y hero) */
+.brand__logo-img {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 11px;
+    clip-path: inset(1px round 10px);
+    box-shadow: 0 2px 8px rgba(11, 36, 71, 0.25);
+}
+
+.hero-visual__img {
+    width: 100%;
+    max-width: 380px;
+    height: auto;
+    border-radius: var(--radius-md);
+    object-fit: cover;
+    box-shadow: var(--shadow-sm);
+}    
 }
