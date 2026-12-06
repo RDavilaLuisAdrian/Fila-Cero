@@ -19,15 +19,14 @@
     const state = {
         abierto: false,
         enviando: false,
-        vozActiva: false,         // Lectura en voz alta de respuestas y guía accesible
-        escuchando: false,        // Micrófono activo
+        vozActiva: false,
+        escuchando: false,
         reconocedor: null,
-        historial: [],            // Últimos 4 mensajes { role: 'user'|'model', text }
+        historial: [],
         ultimoPasoAnunciado: 0,
         ultimoCodigoCelebrado: null,
         ultimoEstadoAnunciado: null,
         ultimoLlamadoAnunciado: null,
-        datosConfirmadosParaCodigo: null,
         timerExpresion: null
     };
 
@@ -35,10 +34,11 @@
 
     function cacheDOM() {
         [
-            'btn-faq-toggle', 'faq-panel', 'btn-faq-cerrar',
+            'btn-faq-toggle', 'faq-panel', 'btn-faq-min', 'btn-faq-cerrar',
             'faq-messages', 'faq-suggestions', 'faq-form',
             'faq-input', 'faq-submit', 'faq-counter',
-            'btn-faq-voz-respuesta', 'btn-faq-mic',
+            'btn-faq-voz-respuesta', 'faq-voz-label', 'btn-faq-mic',
+            'faq-stage-mascot',
             'btn-activar-voz-accesible', 'voz-accesible-estado',
             'paso-1', 'paso-2', 'paso-3', 'paso-4',
             'institucion-nombre', 'info-modulos', 'info-tiempo-prom',
@@ -46,9 +46,9 @@
             'input-nombres', 'input-apellidos', 'input-celular',
             'select-servicio', 'cola-general', 'cola-preferencial',
             'select-condicion', 'input-documento',
+            'instruccion-documento-texto',
             'ticket-codigo', 'ticket-estado-badge', 'ticket-posicion',
-            'ticket-tiempo', 'ticket-modulo', 'alerta-llamado-turno',
-            'btn-iniciar-turno', 'form-datos-cliente', 'form-cola-cliente'
+            'ticket-tiempo', 'ticket-modulo', 'alerta-llamado-turno'
         ].forEach((id) => {
             dom[id] = document.getElementById(id);
         });
@@ -59,11 +59,10 @@
     // ------------------------------------------------------------------------
 
     function setExpresionFilito(modo, duracionMs = 0) {
-        const btn = dom['btn-faq-toggle'];
-        const avatarPanel = document.querySelector('.faq-panel__avatar');
+        const objetivos = [dom['btn-faq-toggle'], dom['faq-stage-mascot']];
         const clases = ['filito--wave', 'filito--attentive', 'filito--celebrate'];
 
-        [btn, avatarPanel].forEach((el) => {
+        objetivos.forEach((el) => {
             if (!el) return;
             el.classList.remove(...clases);
             if (modo) el.classList.add(`filito--${modo}`);
@@ -72,7 +71,7 @@
         global.clearTimeout(state.timerExpresion);
         if (modo && duracionMs > 0) {
             state.timerExpresion = global.setTimeout(() => {
-                [btn, avatarPanel].forEach((el) => {
+                objetivos.forEach((el) => {
                     if (el) el.classList.remove(`filito--${modo}`);
                 });
             }, duracionMs);
@@ -85,7 +84,6 @@
 
     function formatearCodigoParaVoz(codigo) {
         if (!codigo) return '';
-        // Evita que el sintetizador lea "P-001" como "P menos uno"
         return String(codigo)
             .replace('-', ' ')
             .split('')
@@ -108,16 +106,22 @@
     function hablar(texto, interrumpir = true) {
         if (!state.vozActiva || !global.speechSynthesis || !texto) return;
         try {
-            if (interrumpir) {
+            const ejecutar = () => {
+                const u = new SpeechSynthesisUtterance(String(texto));
+                const voz = elegirVozEspanol();
+                if (voz) u.voice = voz;
+                u.lang = (voz && voz.lang) || 'es-PE';
+                u.rate = 0.98;
+                u.pitch = 1.04;
+                global.speechSynthesis.speak(u);
+            };
+
+            if (interrumpir && (global.speechSynthesis.speaking || global.speechSynthesis.pending)) {
                 global.speechSynthesis.cancel();
+                global.setTimeout(ejecutar, 50);
+            } else {
+                ejecutar();
             }
-            const u = new SpeechSynthesisUtterance(String(texto));
-            const voz = elegirVozEspanol();
-            if (voz) u.voice = voz;
-            u.lang = (voz && voz.lang) || 'es-PE';
-            u.rate = 0.98;
-            u.pitch = 1.04;
-            global.speechSynthesis.speak(u);
         } catch (_err) {
             // Ignorar si el navegador bloquea síntesis
         }
@@ -127,10 +131,11 @@
         if (dom['btn-faq-voz-respuesta']) {
             dom['btn-faq-voz-respuesta'].classList.toggle('is-active', state.vozActiva);
             dom['btn-faq-voz-respuesta'].setAttribute('aria-pressed', state.vozActiva ? 'true' : 'false');
-            dom['btn-faq-voz-respuesta'].textContent = state.vozActiva ? '🔊' : '🔇';
-            dom['btn-faq-voz-respuesta'].title = state.vozActiva
-                ? 'Desactivar respuestas habladas'
-                : 'Escuchar respuestas de Filito';
+        }
+        if (dom['faq-voz-label']) {
+            dom['faq-voz-label'].textContent = state.vozActiva
+                ? 'Asistencia por Voz Activa'
+                : 'Asistencia por Voz';
         }
 
         if (dom['btn-activar-voz-accesible']) {
@@ -220,7 +225,6 @@
         const tiempo = dom['ticket-tiempo'] ? dom['ticket-tiempo'].textContent.trim() : '';
         const modulo = dom['ticket-modulo'] ? dom['ticket-modulo'].textContent.trim() : '';
 
-        // Celebración visual de Filito cada vez que aparece un código nuevo
         if (state.ultimoCodigoCelebrado !== codigo) {
             state.ultimoCodigoCelebrado = codigo;
             setExpresionFilito('celebrate', 3600);
@@ -267,7 +271,6 @@
     }
 
     function observarSistemaRealDeTurnos() {
-        // Detectar cambios entre pasos 1, 2, 3 y 4
         const obsPasos = new MutationObserver(() => {
             const paso = detectarPasoVisible();
             if (paso !== state.ultimoPasoAnunciado) {
@@ -283,7 +286,6 @@
             if (el) obsPasos.observe(el, { attributes: true, attributeFilter: ['class'] });
         });
 
-        // Observar cambios del ticket en vivo (código, estado, módulo y banner de llamado)
         const obsTicket = new MutationObserver(() => {
             if (detectarPasoVisible() === 4) {
                 anunciarEstadoTicket(false);
@@ -320,7 +322,6 @@
             });
         }
 
-        // Anunciar campos del formulario al enfocarse cuando el modo voz está activo
         const ayudasCampos = {
             'input-nombres': 'Campo nombres. Escribe tus nombres.',
             'input-apellidos': 'Campo apellidos. Escribe tus apellidos.',
@@ -384,7 +385,7 @@
     function iniciarMicrofono() {
         if (!SpeechRecognitionClass) {
             agregarBurbuja(
-                'Tu navegador no permite reconocimiento de voz por micrófono. Puedes escribir tu duda o usar Chrome/Edge.',
+                'Tu navegador no permite reconocimiento de voz por micrófono. Puedes escribir tu duda o abrir la web en Chrome o Edge.',
                 'error'
             );
             return;
@@ -395,7 +396,6 @@
             return;
         }
 
-        // Activar respuestas habladas automáticamente cuando el usuario usa la voz
         if (!state.vozActiva) {
             alternarModoVoz(true, false);
         }
@@ -427,7 +427,7 @@
                 detenerMicrofono();
                 setExpresionFilito(null);
                 agregarBurbuja(
-                    'No pude escucharte con claridad o falta permiso de micrófono. Intenta de nuevo o escribe tu consulta.',
+                    'No pude escucharte con claridad o falta permiso de micrófono. Intenta de nuevo en Chrome/Edge o escribe tu consulta.',
                     'error'
                 );
             };
@@ -473,6 +473,7 @@
     function abrirCerrarChat(forzarEstado) {
         state.abierto = typeof forzarEstado === 'boolean' ? forzarEstado : !state.abierto;
         dom['faq-panel'].classList.toggle('hidden', !state.abierto);
+        dom['btn-faq-toggle'].classList.toggle('hidden', state.abierto);
         dom['btn-faq-toggle'].setAttribute('aria-expanded', state.abierto ? 'true' : 'false');
 
         if (state.abierto) {
@@ -488,13 +489,41 @@
         dom['faq-messages'].scrollTop = dom['faq-messages'].scrollHeight;
     }
 
+    function crearMiniAvatarSVG() {
+        const span = document.createElement('span');
+        span.className = 'faq-mini-avatar';
+        span.setAttribute('aria-hidden', 'true');
+        span.innerHTML =
+            '<svg viewBox="0 0 36 36" width="22" height="22" fill="none">' +
+            '<rect x="3" y="13" width="3" height="7" rx="1.5" fill="#1E5BD8"/>' +
+            '<rect x="30" y="13" width="3" height="7" rx="1.5" fill="#1E5BD8"/>' +
+            '<circle cx="18" cy="18" r="12" fill="#FFFFFF" stroke="#B4CCF5" stroke-width="1.5"/>' +
+            '<circle cx="13.5" cy="16.5" r="2.6" fill="#0B2447"/>' +
+            '<circle cx="13.5" cy="16.5" r="1.2" fill="#7CC4F8"/>' +
+            '<circle cx="22.5" cy="16.5" r="2.6" fill="#0B2447"/>' +
+            '<circle cx="22.5" cy="16.5" r="1.2" fill="#7CC4F8"/>' +
+            '<path d="M15.5 22c1.4 1.3 3.6 1.3 5 0" stroke="#0B2447" stroke-width="1.5" stroke-linecap="round"/>' +
+            '</svg>';
+        return span;
+    }
+
     function agregarBurbuja(texto, tipo) {
-        const div = document.createElement('div');
-        div.className = `faq-msg faq-msg--${tipo}`;
-        div.textContent = texto;
-        dom['faq-messages'].appendChild(div);
+        const esUsuario = tipo === 'user';
+        const row = document.createElement('div');
+        row.className = `faq-msg-row ${esUsuario ? 'faq-msg-row--user' : 'faq-msg-row--bot'}`;
+
+        if (!esUsuario) {
+            row.appendChild(crearMiniAvatarSVG());
+        }
+
+        const burbuja = document.createElement('div');
+        burbuja.className = `faq-msg faq-msg--${tipo}`;
+        burbuja.textContent = texto;
+
+        row.appendChild(burbuja);
+        dom['faq-messages'].appendChild(row);
         desplazarAlFinal();
-        return div;
+        return row;
     }
 
     function actualizarContador() {
@@ -617,7 +646,10 @@
     }
 
     function enlazarEventos() {
-        dom['btn-faq-toggle'].addEventListener('click', () => abrirCerrarChat());
+        dom['btn-faq-toggle'].addEventListener('click', () => abrirCerrarChat(true));
+        if (dom['btn-faq-min']) {
+            dom['btn-faq-min'].addEventListener('click', () => abrirCerrarChat(false));
+        }
         dom['btn-faq-cerrar'].addEventListener('click', () => abrirCerrarChat(false));
 
         if (dom['btn-faq-voz-respuesta']) {
@@ -666,12 +698,15 @@
         cacheDOM();
         if (!dom['btn-faq-toggle'] || !dom['faq-panel']) return;
 
+        if (global.speechSynthesis && typeof global.speechSynthesis.addEventListener === 'function') {
+            global.speechSynthesis.addEventListener('voiceschanged', elegirVozEspanol);
+        }
+
         actualizarContador();
         actualizarBotonesVoz();
         enlazarEventos();
         observarSistemaRealDeTurnos();
 
-        // Saludo inicial animado de Filito al ingresar
         setExpresionFilito('wave', 3200);
     });
 })(window);
