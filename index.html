@@ -58,6 +58,26 @@
         <!-- Alertas globales dinámicas -->
         <div id="alerta-global" class="alert hidden" role="status" aria-live="polite"></div>
 
+        <!-- Asistencia por voz desde el inicio para personas invidentes o quienes prefieran guía hablada -->
+        <section class="voice-assist-bar" aria-label="Asistencia por voz de Filito">
+            <div class="voice-assist-bar__info">
+                <span class="voice-assist-bar__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                    </svg>
+                </span>
+                <div>
+                    <p class="voice-assist-bar__title">Asistencia guiada por voz con Filito</p>
+                    <p id="voz-accesible-estado" class="voice-assist-bar__desc">Especial para personas con discapacidad visual o quienes prefieran escuchar indicaciones.</p>
+                </div>
+            </div>
+            <button type="button" id="btn-activar-voz-accesible" class="btn btn--sm btn--secondary voice-assist-bar__btn" aria-pressed="false">
+                🔊 Activar guía por voz con Filito
+            </button>
+        </section>
+
         <!-- Indicador de progreso (pasos 1 a 4 con íconos SVG inline) -->
         <nav class="stepper" aria-label="Progreso de solicitud de turno">
             <ol class="stepper__list">
@@ -603,57 +623,96 @@
         </div>
     </div>
 
-    <!-- Asistente flotante en esquina inferior derecha (preparado para mascota Filito en Parte 4) -->
-    <!-- Asistente flotante en esquina inferior derecha (preparado para mascota Filito) -->
-    <aside id="faq-widget" class="faq-widget" aria-label="Asistente virtual de ayuda">
+    <!-- Mascota oficial y asistente virtual Filito (esquina inferior derecha) -->
+    <aside id="faq-widget" class="faq-widget" aria-label="Filito, asistente virtual de Fila Cero">
         <section id="faq-panel" class="faq-panel hidden" aria-labelledby="faq-titulo">
             <header class="faq-panel__header">
                 <div class="faq-panel__brand">
-                    <!-- Emblema SVG de respaldo preparado para la mascota Filito -->
                     <span class="faq-panel__avatar" aria-hidden="true">
-                        <svg viewBox="0 0 36 36" width="26" height="26" fill="none">
-                            <circle cx="18" cy="18" r="13" fill="#FFFFFF" stroke="#0B2447" stroke-width="2"/>
-                            <rect x="9.5" y="12.5" width="17" height="8.5" rx="4.25" fill="#0B2447"/>
-                            <circle cx="14.5" cy="16.7" r="2" fill="#7CC4F8"/>
-                            <circle cx="21.5" cy="16.7" r="2" fill="#7CC4F8"/>
-                            <path d="M15.5 23.5c1.5 1.2 3.5 1.2 5 0" stroke="#0B2447" stroke-width="1.8" stroke-linecap="round"/>
+                        <svg class="filito-svg" viewBox="0 0 64 64" fill="none">
+                            <g class="filito-sparkles">
+                                <circle cx="10" cy="14" r="2.2" fill="#18B27A"/>
+                                <circle cx="54" cy="14" r="2.2" fill="#7CC4F8"/>
+                                <circle cx="32" cy="6" r="2" fill="#18B27A"/>
+                            </g>
+                            <ellipse cx="24" cy="55" rx="5.5" ry="3.2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.6"/>
+                            <ellipse cx="40" cy="55" rx="5.5" ry="3.2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.6"/>
+                            <g class="filito-arm-left">
+                                <rect x="7" y="30" width="9" height="6" rx="3" fill="#FFFFFF" stroke="#0B2447" stroke-width="1.8"/>
+                                <circle cx="9.5" cy="33" r="2" fill="#7CC4F8"/>
+                            </g>
+                            <g class="filito-arm-right">
+                                <rect x="48" y="30" width="9" height="6" rx="3" fill="#FFFFFF" stroke="#0B2447" stroke-width="1.8"/>
+                                <circle cx="54.5" cy="33" r="2" fill="#7CC4F8"/>
+                            </g>
+                            <rect x="10" y="21" width="4" height="10" rx="2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.4"/>
+                            <rect x="50" y="21" width="4" height="10" rx="2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.4"/>
+                            <circle cx="32" cy="32" r="20" fill="#FFFFFF" stroke="#0B2447" stroke-width="2.2"/>
+                            <path d="M16 41c4 5.5 10 8.5 16 8.5s12-3 16-8.5c-4 3-10 4.8-16 4.8s-12-1.8-16-4.8z" fill="#DCEBFF"/>
+                            <rect x="18" y="19" width="28" height="14" rx="7" fill="#0B2447"/>
+                            <g class="filito-eyes">
+                                <ellipse cx="26" cy="26" rx="2.7" ry="3.4" fill="#7CC4F8"/>
+                                <circle cx="25.2" cy="24.8" r="1" fill="#FFFFFF"/>
+                                <ellipse cx="38" cy="26" rx="2.7" ry="3.4" fill="#7CC4F8"/>
+                                <circle cx="37.2" cy="24.8" r="1" fill="#FFFFFF"/>
+                            </g>
+                            <path class="filito-mouth-normal" d="M28.5 37.5c2.2 1.8 4.8 1.8 7 0" stroke="#0B2447" stroke-width="2" stroke-linecap="round"/>
+                            <path class="filito-mouth-happy" d="M27.5 36.5c2.5 3.2 6.5 3.2 9 0" stroke="#18B27A" stroke-width="2.4" stroke-linecap="round"/>
+                            <circle cx="32" cy="45" r="2.6" fill="#1E5BD8"/>
+                            <circle cx="32" cy="45" r="1.1" fill="#7CC4F8"/>
                         </svg>
                     </span>
                     <div>
-                        <h2 id="faq-titulo" class="faq-panel__title">Ayuda Fila Cero</h2>
-                        <p class="faq-panel__subtitle">Preguntas sobre turnos y requisitos</p>
+                        <h2 id="faq-titulo" class="faq-panel__title">Filito · Asistente</h2>
+                        <p class="faq-panel__subtitle">Mascota oficial de Fila Cero</p>
                     </div>
                 </div>
-                <button type="button" id="btn-faq-cerrar" class="faq-panel__close" aria-label="Cerrar asistente">
-                    ✕
-                </button>
+                <div class="faq-panel__actions">
+                    <button type="button" id="btn-faq-voz-respuesta" class="faq-panel__icon-btn" aria-pressed="false" aria-label="Activar o desactivar respuestas por voz" title="Escuchar respuestas de Filito">
+                        🔇
+                    </button>
+                    <button type="button" id="btn-faq-cerrar" class="faq-panel__close" aria-label="Minimizar conversación de Filito">
+                        ✕
+                    </button>
+                </div>
             </header>
 
             <div id="faq-messages" class="faq-messages" role="log" aria-live="polite">
                 <div class="faq-msg faq-msg--bot">
-                    ¡Hola! Puedo ayudarte con dudas sobre cómo funciona tu turno, qué documento subir en cola preferencial o qué hacer ante un rechazo. No envíes datos personales por aquí.
+                    ¡Hola! Soy Filito, el asistente virtual de Fila Cero. Estoy aquí para ayudarte. ¿Qué necesitas saber?
                 </div>
             </div>
 
             <div id="faq-suggestions" class="faq-suggestions" aria-label="Preguntas rápidas">
-                <button type="button" class="faq-chip" data-pregunta="¿Qué documento se necesita por condición?">
-                    Documentos por condición
+                <button type="button" class="faq-chip" data-pregunta="¿Cómo puedo sacar un turno?">
+                    ¿Cómo saco turno?
                 </button>
-                <button type="button" class="faq-chip" data-pregunta="¿Cómo funciona el turno?">
-                    ¿Cómo funciona el turno?
+                <button type="button" class="faq-chip" data-pregunta="¿Qué diferencia existe entre la cola general y la preferencial?">
+                    General vs Preferencial
                 </button>
-                <button type="button" class="faq-chip" data-pregunta="¿Qué pasa si rechazan mi solicitud preferencial?">
-                    Si rechazan mi solicitud
+                <button type="button" class="faq-chip" data-pregunta="¿Cómo sé cuándo me corresponde pasar?">
+                    ¿Cuándo paso?
+                </button>
+                <button type="button" class="faq-chip" data-pregunta="¿Cómo puedo cancelar mi solicitud?">
+                    Cancelar turno
                 </button>
             </div>
 
             <form id="faq-form" class="faq-form" novalidate>
                 <div class="faq-form__row">
+                    <button type="button" id="btn-faq-mic" class="faq-mic" aria-pressed="false" aria-label="Hablar con Filito por micrófono" title="Hablar por voz">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                            <line x1="12" y1="19" x2="12" y2="23"/>
+                            <line x1="8" y1="23" x2="16" y2="23"/>
+                        </svg>
+                    </button>
                     <input
                         type="text"
                         id="faq-input"
                         class="faq-input"
-                        placeholder="Escribe tu duda sobre Fila Cero..."
+                        placeholder="Escribe o usa el micrófono..."
                         maxlength="300"
                         autocomplete="off"
                     >
@@ -662,7 +721,7 @@
                     </button>
                 </div>
                 <div class="faq-meta">
-                    <span>Solo orientación sobre Fila Cero</span>
+                    <span>Chat escrito y por voz · Fila Cero</span>
                     <span id="faq-counter">0/300</span>
                 </div>
             </form>
@@ -674,16 +733,46 @@
             class="faq-fab"
             aria-expanded="false"
             aria-controls="faq-panel"
+            aria-label="Abrir a Filito, asistente virtual de Fila Cero"
         >
             <span class="faq-fab__avatar" aria-hidden="true">
-                <svg viewBox="0 0 36 36" width="22" height="22" fill="none">
-                    <circle cx="18" cy="18" r="13" fill="#FFFFFF" stroke="#0B2447" stroke-width="2"/>
-                    <rect x="9.5" y="12.5" width="17" height="8.5" rx="4.25" fill="#0B2447"/>
-                    <circle cx="14.5" cy="16.7" r="2" fill="#7CC4F8"/>
-                    <circle cx="21.5" cy="16.7" r="2" fill="#7CC4F8"/>
+                <svg class="filito-svg" viewBox="0 0 64 64" fill="none">
+                    <g class="filito-sparkles">
+                        <circle cx="10" cy="14" r="2.2" fill="#18B27A"/>
+                        <circle cx="54" cy="14" r="2.2" fill="#7CC4F8"/>
+                        <circle cx="32" cy="6" r="2" fill="#18B27A"/>
+                    </g>
+                    <ellipse cx="24" cy="55" rx="5.5" ry="3.2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.6"/>
+                    <ellipse cx="40" cy="55" rx="5.5" ry="3.2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.6"/>
+                    <g class="filito-arm-left">
+                        <rect x="7" y="30" width="9" height="6" rx="3" fill="#FFFFFF" stroke="#0B2447" stroke-width="1.8"/>
+                        <circle cx="9.5" cy="33" r="2" fill="#7CC4F8"/>
+                    </g>
+                    <g class="filito-arm-right">
+                        <rect x="48" y="30" width="9" height="6" rx="3" fill="#FFFFFF" stroke="#0B2447" stroke-width="1.8"/>
+                        <circle cx="54.5" cy="33" r="2" fill="#7CC4F8"/>
+                    </g>
+                    <rect x="10" y="21" width="4" height="10" rx="2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.4"/>
+                    <rect x="50" y="21" width="4" height="10" rx="2" fill="#1E5BD8" stroke="#0B2447" stroke-width="1.4"/>
+                    <circle cx="32" cy="32" r="20" fill="#FFFFFF" stroke="#0B2447" stroke-width="2.2"/>
+                    <path d="M16 41c4 5.5 10 8.5 16 8.5s12-3 16-8.5c-4 3-10 4.8-16 4.8s-12-1.8-16-4.8z" fill="#DCEBFF"/>
+                    <rect x="18" y="19" width="28" height="14" rx="7" fill="#0B2447"/>
+                    <g class="filito-eyes">
+                        <ellipse cx="26" cy="26" rx="2.7" ry="3.4" fill="#7CC4F8"/>
+                        <circle cx="25.2" cy="24.8" r="1" fill="#FFFFFF"/>
+                        <ellipse cx="38" cy="26" rx="2.7" ry="3.4" fill="#7CC4F8"/>
+                        <circle cx="37.2" cy="24.8" r="1" fill="#FFFFFF"/>
+                    </g>
+                    <path class="filito-mouth-normal" d="M28.5 37.5c2.2 1.8 4.8 1.8 7 0" stroke="#0B2447" stroke-width="2" stroke-linecap="round"/>
+                    <path class="filito-mouth-happy" d="M27.5 36.5c2.5 3.2 6.5 3.2 9 0" stroke="#18B27A" stroke-width="2.4" stroke-linecap="round"/>
+                    <circle cx="32" cy="45" r="2.6" fill="#1E5BD8"/>
+                    <circle cx="32" cy="45" r="1.1" fill="#7CC4F8"/>
                 </svg>
             </span>
-            <span>¿Dudas?</span>
+            <span class="faq-fab__label">
+                <span class="faq-fab__name">Filito</span>
+                <span class="faq-fab__hint">¿Necesitas ayuda?</span>
+            </span>
         </button>
     </aside>
 

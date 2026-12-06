@@ -1,8 +1,80 @@
 /* ============================================================================
-   FILA CERO - Asistente virtual flotante de preguntas frecuentes (Preparado para Filito)
-   Reutiliza las variables de diseño definidas en css/styles.css (:root)
+   FILA CERO - Filito: Mascota Oficial y Asistente Virtual (Escrito + Voz)
+   Paleta de Filito: Blanco #FFFFFF, Azul #1E5BD8 / #0B2447, Celeste #7CC4F8
    ============================================================================ */
 
+:root {
+    --filito-body: #FFFFFF;
+    --filito-shade: #DCEBFF;
+    --filito-outline: #0B2447;
+    --filito-tech: #1E5BD8;
+    --filito-glow: #7CC4F8;
+    --filito-halo: #CBE8FF;
+    --filito-listening: #7C5CFF;
+    --filito-celebrate: #18B27A;
+}
+
+/* ----------------------------------------------------------------------------
+   Barra superior de accesibilidad por voz (para personas invidentes al inicio)
+   ---------------------------------------------------------------------------- */
+.voice-assist-bar {
+    max-width: 1120px;
+    margin: 0 auto var(--space-4);
+    background: var(--color-surface);
+    border: 1.5px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    box-shadow: var(--shadow-sm);
+}
+
+.voice-assist-bar__info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.voice-assist-bar__icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+    border: 1.5px solid var(--color-sky);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.voice-assist-bar__title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--color-primary-dark);
+}
+
+.voice-assist-bar__desc {
+    margin: 2px 0 0;
+    font-size: 0.82rem;
+    color: var(--color-text-muted);
+}
+
+.voice-assist-bar__btn.is-active {
+    background: var(--gradient-pref);
+    color: var(--color-surface);
+    border-color: transparent;
+    box-shadow: 0 6px 18px rgba(124, 92, 255, 0.28);
+}
+
+/* ----------------------------------------------------------------------------
+   Contenedor flotante en esquina inferior derecha
+   ---------------------------------------------------------------------------- */
 .faq-widget {
     position: fixed;
     right: var(--space-4);
@@ -20,34 +92,40 @@
 }
 
 /* ----------------------------------------------------------------------------
-   Botón flotante (con contenedor preparado para reemplazar por mascota Filito)
+   Botón flotante de Filito (Mascota interactiva animada)
    ---------------------------------------------------------------------------- */
 .faq-fab {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
-    min-height: 48px;
-    padding: var(--space-2) var(--space-4);
-    border: 1.5px solid rgba(124, 196, 248, 0.65);
+    min-height: 58px;
+    padding: 6px 14px 6px 8px;
+    border: 2px solid var(--filito-glow);
     border-radius: var(--radius-pill);
-    background: var(--gradient-brand);
+    background: linear-gradient(135deg, var(--filito-outline) 0%, var(--filito-tech) 100%);
     color: var(--color-surface);
     font-family: var(--font-sans);
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 6px 16px rgba(11, 36, 71, 0.18), 0 12px 28px rgba(30, 91, 216, 0.28);
+    box-shadow:
+        0 8px 20px rgba(11, 36, 71, 0.22),
+        0 0 0 4px rgba(124, 196, 248, 0.28);
     transition:
         transform var(--dur-fast) var(--ease-out),
         box-shadow var(--dur-base) ease,
         border-color var(--dur-fast) ease;
+    animation: filito-float 3.6s ease-in-out infinite;
 }
 
 .faq-fab:hover {
-    transform: translateY(-2px);
+    transform: translateY(-3px) scale(1.02);
     border-color: var(--color-surface);
-    box-shadow: 0 10px 22px rgba(11, 36, 71, 0.22), 0 16px 34px rgba(30, 91, 216, 0.36);
+    box-shadow:
+        0 12px 26px rgba(11, 36, 71, 0.26),
+        0 0 0 6px rgba(124, 196, 248, 0.42);
 }
 
 .faq-fab:active {
@@ -55,40 +133,152 @@
 }
 
 .faq-fab__avatar {
-    width: 30px;
-    height: 30px;
+    width: 50px;
+    height: 50px;
     border-radius: 50%;
-    background: var(--color-surface);
-    border: 1.5px solid var(--color-sky);
+    background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, var(--filito-halo) 100%);
+    border: 2px solid var(--filito-glow);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    box-shadow: 0 2px 6px rgba(11, 36, 71, 0.18);
+    position: relative;
+    overflow: visible;
 }
 
-/* Variante preparada para cuando se muestre únicamente la mascota Filito flotante */
-.faq-fab--filito {
-    width: 64px;
-    height: 64px;
-    padding: 0;
-    border-radius: 50%;
-    background: var(--color-surface);
-    border: 2px solid var(--color-primary);
-    box-shadow: 0 8px 20px rgba(11, 36, 71, 0.16), 0 0 0 5px rgba(124, 196, 248, 0.32);
+.faq-fab__label {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.15;
+    padding-right: 2px;
+}
+
+.faq-fab__name {
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.faq-fab__hint {
+    font-size: 0.72rem;
+    color: var(--filito-halo);
+    font-weight: 500;
+}
+
+/* SVG animado de Filito */
+.filito-svg {
+    width: 48px;
+    height: 48px;
+    overflow: visible;
+}
+
+.filito-eyes {
+    transform-origin: 32px 28px;
+    animation: filito-blink 4.5s infinite ease-in-out, filito-eye-look 7s infinite ease-in-out;
+}
+
+.filito-arm-right {
+    transform-origin: 48px 34px;
+}
+
+.filito-arm-left {
+    transform-origin: 16px 34px;
+}
+
+.filito-sparkles {
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.filito-mouth-happy {
+    opacity: 0;
+}
+
+/* Estados de personalidad de Filito */
+.filito--wave .filito-arm-right {
+    animation: filito-wave-arm 0.7s ease-in-out 4;
+}
+
+.filito--attentive {
+    border-color: var(--filito-listening);
+    box-shadow:
+        0 8px 22px rgba(124, 92, 255, 0.35),
+        0 0 0 6px rgba(124, 92, 255, 0.25);
+}
+
+.filito--attentive .filito-svg {
+    transform: rotate(-4deg) scale(1.04);
+    transition: transform 0.25s ease;
+}
+
+.filito--attentive .filito-eyes {
+    animation: none;
+    transform: scale(1.12);
+}
+
+.filito--celebrate {
+    border-color: var(--filito-celebrate);
+    box-shadow:
+        0 10px 26px rgba(24, 178, 122, 0.36),
+        0 0 0 7px rgba(24, 178, 122, 0.28);
+    animation: filito-jump 0.65s ease-in-out 3;
+}
+
+.filito--celebrate .filito-sparkles {
+    opacity: 1;
+}
+
+.filito--celebrate .filito-mouth-normal {
+    opacity: 0;
+}
+
+.filito--celebrate .filito-mouth-happy {
+    opacity: 1;
+}
+
+.filito--celebrate .filito-arm-right {
+    animation: filito-wave-arm 0.45s ease-in-out 5;
+}
+
+@keyframes filito-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+}
+
+@keyframes filito-blink {
+    0%, 44%, 48%, 94%, 98%, 100% { transform: scaleY(1); }
+    46%, 96% { transform: scaleY(0.12); }
+}
+
+@keyframes filito-eye-look {
+    0%, 35%, 65%, 100% { transform: translateX(0); }
+    45%, 55% { transform: translateX(1.6px); }
+    75%, 85% { transform: translateX(-1.4px); }
+}
+
+@keyframes filito-wave-arm {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(-32deg); }
+}
+
+@keyframes filito-jump {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-8px) scale(1.05); }
 }
 
 /* ----------------------------------------------------------------------------
-   Ventana de conversación
+   Ventana de conversación de Filito
    ---------------------------------------------------------------------------- */
 .faq-panel {
-    width: min(390px, calc(100vw - 2rem));
-    max-height: min(540px, calc(100vh - 6rem));
-    max-height: min(540px, calc(100dvh - 6rem));
+    width: min(400px, calc(100vw - 2rem));
+    max-height: min(560px, calc(100vh - 6.5rem));
+    max-height: min(560px, calc(100dvh - 6.5rem));
     background: var(--color-surface);
     border: 1.5px solid var(--color-border-strong);
     border-radius: var(--radius-lg);
-    box-shadow: 0 10px 26px rgba(11, 36, 71, 0.14), 0 24px 54px rgba(30, 91, 216, 0.22);
+    box-shadow: 0 10px 26px rgba(11, 36, 71, 0.14), 0 24px 54px rgba(30, 91, 216, 0.24);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -113,7 +303,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2);
     border-bottom: 1px solid rgba(124, 196, 248, 0.35);
 }
 
@@ -125,21 +315,26 @@
 }
 
 .faq-panel__avatar {
-    width: 38px;
-    height: 38px;
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
-    background: var(--color-surface);
-    border: 2px solid var(--color-sky);
+    background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, var(--filito-halo) 100%);
+    border: 2px solid var(--filito-glow);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
+.faq-panel__avatar .filito-svg {
+    width: 38px;
+    height: 38px;
+}
+
 .faq-panel__title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: 0.94rem;
+    font-size: 0.96rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.2;
@@ -148,34 +343,49 @@
 
 .faq-panel__subtitle {
     margin: 2px 0 0;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 500;
     color: rgba(243, 248, 255, 0.9);
 }
 
+.faq-panel__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-shrink: 0;
+}
+
+.faq-panel__icon-btn,
 .faq-panel__close {
     background: rgba(11, 36, 71, 0.34);
     color: var(--color-surface);
     border: 1px solid rgba(124, 196, 248, 0.45);
     border-radius: var(--radius-xs);
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 38px;
+    min-height: 38px;
     display: grid;
     place-items: center;
-    font-size: 1rem;
+    font-size: 0.95rem;
     font-weight: 600;
     cursor: pointer;
     flex-shrink: 0;
     transition: background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 
+.faq-panel__icon-btn.is-active {
+    background: var(--filito-glow);
+    color: var(--filito-outline);
+    border-color: var(--color-surface);
+}
+
+.faq-panel__icon-btn:hover,
 .faq-panel__close:hover {
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.24);
     transform: scale(1.04);
 }
 
 /* ----------------------------------------------------------------------------
-   Historial y burbujas diferenciadas
+   Mensajes y burbujas
    ---------------------------------------------------------------------------- */
 .faq-messages {
     flex: 1;
@@ -236,7 +446,6 @@
     border-bottom-left-radius: var(--space-1);
 }
 
-/* Indicador animado de "escribiendo" */
 .faq-msg--typing {
     color: var(--color-primary-dark);
     border-color: var(--color-sky);
@@ -252,7 +461,7 @@
 }
 
 /* ----------------------------------------------------------------------------
-   Preguntas sugeridas rápidas (chips)
+   Preguntas sugeridas rápidas
    ---------------------------------------------------------------------------- */
 .faq-suggestions {
     display: flex;
@@ -293,7 +502,7 @@
 }
 
 /* ----------------------------------------------------------------------------
-   Campo de texto cómodo (16 px / 48 px de alto) y contador
+   Campo de texto + botón de micrófono para hablar con Filito
    ---------------------------------------------------------------------------- */
 .faq-form {
     padding: var(--space-3) var(--space-4) var(--space-4);
@@ -315,7 +524,7 @@
     min-height: 48px;
     padding: var(--space-3);
     font-family: inherit;
-    font-size: 1rem; /* Mínimo 16 px para evitar zoom en móvil */
+    font-size: 1rem;
     font-weight: 400;
     color: var(--color-text);
     background: var(--color-surface-muted);
@@ -329,6 +538,36 @@
     border-color: var(--color-primary);
     background: var(--color-surface);
     box-shadow: 0 0 0 4px rgba(124, 196, 248, 0.42);
+}
+
+.faq-mic {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--color-border-strong);
+    background: var(--color-primary-soft);
+    color: var(--color-primary-dark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color var(--dur-fast) ease, transform var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.faq-mic:hover:not(:disabled) {
+    background: var(--color-sky);
+    border-color: var(--color-primary);
+    transform: translateY(-1px);
+}
+
+.faq-mic.is-listening {
+    background: var(--gradient-pref);
+    color: var(--color-surface);
+    border-color: transparent;
+    box-shadow: 0 0 0 5px rgba(124, 92, 255, 0.28);
+    animation: pulse-dot 1.2s infinite ease-in-out;
 }
 
 .faq-send {
@@ -362,13 +601,32 @@
     .faq-panel {
         width: calc(100vw - 1.5rem);
     }
+
+    .faq-fab {
+        min-height: 54px;
+        padding: 5px 12px 5px 6px;
+    }
+
+    .faq-fab__avatar {
+        width: 42px;
+        height: 42px;
+    }
+
+    .faq-fab__avatar .filito-svg {
+        width: 40px;
+        height: 40px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .faq-fab,
+    .filito-eyes,
+    .filito-arm-right,
+    .filito--celebrate,
     .faq-panel,
     .faq-msg,
     .faq-msg--typing,
-    .faq-fab,
+    .faq-mic.is-listening,
     .faq-chip,
     .faq-panel__close {
         animation: none !important;
