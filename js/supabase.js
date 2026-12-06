@@ -14,9 +14,6 @@
     const BUCKET_DOCUMENTOS = 'documentos-preferenciales';
     const STORAGE_KEY_TURNO = 'filacero_turno_activo_v1';
 
-    /**S
-     * Comprueba si las credenciales fueron configuradas por el usuario.
-     */
     function estaConfigurado() {
         return (
             typeof SUPABASE_URL === 'string' &&
@@ -38,10 +35,6 @@
         });
     }
 
-    /**
-     * Escapa caracteres peligrosos para prevenir inyección de HTML (XSS)
-     * al renderizar datos ingresados por usuarios o provenientes del OCR.
-     */
     function escaparHTML(texto) {
         if (texto === null || texto === undefined) return '';
         return String(texto)
@@ -52,9 +45,6 @@
             .replace(/'/g, '&#39;');
     }
 
-    /**
-     * Traduce códigos técnicos de error de Postgres / Supabase a mensajes claros en español.
-     */
     function traducirError(error) {
         if (!error) return 'Ocurrió un error inesperado. Intenta nuevamente.';
         const msg = String(error.message || error.error_description || error);
@@ -74,6 +64,9 @@
         if (msg.includes('NO_CANCELABLE')) {
             return 'Este turno ya fue llamado o finalizado y no puede cancelarse.';
         }
+        if (msg.includes('YA_RESUELTA') || msg.includes('TURNO_NO_ACTIVO')) {
+            return msg.replace(/^.*(?:YA_RESUELTA|TURNO_NO_ACTIVO):\s*/, '');
+        }
         if (msg.includes('Invalid login credentials')) {
             return 'Correo o contraseña incorrectos.';
         }
@@ -83,35 +76,39 @@
         return msg;
     }
 
-    /**
-     * Textos e instrucciones dinámicas según la condición preferencial elegida.
-     */
     const CONDICIONES_PREFERENCIALES = {
         embarazada: {
             etiqueta: 'Mujer embarazada',
             instruccion: 'Sube una imagen o PDF de tu constancia médica, control prenatal o carné perinatal.',
-            ejemplo: 'Carné perinatal o constancia de gestación'
+            ejemplo: 'Carné perinatal o constancia de gestación',
+            requiereDocumento: true
         },
         discapacidad: {
             etiqueta: 'Persona con discapacidad',
             instruccion: 'Sube una imagen o PDF de tu carné de discapacidad (CONADIS) o certificado oficial.',
-            ejemplo: 'Carné de discapacidad o resolución médica'
+            ejemplo: 'Carné de discapacidad o resolución médica',
+            requiereDocumento: true
         },
         adulto_mayor: {
             etiqueta: 'Adulto mayor (60+ años)',
             instruccion: 'Sube una imagen o PDF de la cara de tu DNI o documento de identidad donde aparezca tu fecha de nacimiento.',
-            ejemplo: 'Documento de identidad (DNI) legible'
+            ejemplo: 'Documento de identidad (DNI) legible',
+            requiereDocumento: true
+        },
+        ciega: {
+            etiqueta: 'Persona ciega o con discapacidad visual',
+            instruccion: 'Tu condición se verificará de forma presencial en ventanilla. No necesitas subir ningún documento.',
+            ejemplo: 'Verificación presencial en ventanilla',
+            requiereDocumento: false
         },
         otra_condicion: {
             etiqueta: 'Otra condición prioritaria',
             instruccion: 'Sube una imagen o PDF de tu certificado, receta o constancia médica que acredite atención prioritaria.',
-            ejemplo: 'Constancia o certificado médico vigente'
+            ejemplo: 'Constancia o certificado médico vigente',
+            requiereDocumento: true
         }
     };
 
-    /**
-     * Obtiene la configuración institucional actual.
-     */
     async function obtenerConfiguracion() {
         if (!client) {
             throw new Error('Supabase aún no está configurado en js/supabase.js.');
@@ -126,9 +123,6 @@
         return data;
     }
 
-    /**
-     * Obtiene los servicios activos ordenados para mostrar en el formulario.
-     */
     async function obtenerServiciosActivos() {
         if (!client) {
             throw new Error('Supabase aún no está configurado en js/supabase.js.');
@@ -143,9 +137,6 @@
         return data || [];
     }
 
-    /**
-     * Formatea minutos estimados de espera de forma amigable.
-     */
     function formatearTiempoEspera(minutos) {
         const min = Math.max(0, Math.round(Number(minutos) || 0));
         if (min <= 1) return 'Menos de 2 min';

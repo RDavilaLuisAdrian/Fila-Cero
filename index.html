@@ -6,7 +6,6 @@
     <meta name="theme-color" content="#1E5BD8">
     <meta name="description" content="Fila Cero: menos espera, más tiempo para ti. Sistema digital de gestión de turnos.">
     <title>Fila Cero | Turnos Virtuales</title>
-    <!-- Imagen reservada: imagenes/favicon.png (32x32 / 64x64 Retina) - Ícono de pestaña del navegador -->
     <link rel="icon" type="image/png" href="imagenes/favicon.png">
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/faq.css">
@@ -18,7 +17,6 @@
     <header class="topbar">
         <div class="container topbar__inner">
             <div class="brand">
-                <!-- Imagen reservada: imagenes/logo.svg (44x44 / 88x88) - Logotipo oficial de Fila Cero en barra superior -->
                 <img
                     src="imagenes/logo.png"
                     alt="Logotipo de Fila Cero"
@@ -26,7 +24,7 @@
                     width="44"
                     height="44"
                     onload="this.classList.remove('hidden');this.nextElementSibling.classList.add('hidden')"
-                    onerror="this.classList.add('hidden')"
+                    onerror="if(!this.dataset.jpg){this.dataset.jpg='1';this.src=this.src.replace(/\.png$/i,'.jpg');}else{this.classList.add('hidden');}"
                 >
                 <span class="brand__logo" aria-hidden="true">
                     <svg viewBox="0 0 40 40" width="44" height="44" fill="none">
@@ -50,15 +48,12 @@
     </header>
 
     <main id="contenido-principal" class="container main-shell">
-        <!-- Aviso automático si faltan claves de Supabase -->
         <div id="alerta-config" class="alert alert--warning hidden" role="alert">
             <strong>Configuración pendiente:</strong> Actualiza <code>TU_SUPABASE_URL</code> y <code>TU_SUPABASE_ANON_KEY</code> en <code>js/supabase.js</code> para conectar con la base de datos.
         </div>
 
-        <!-- Alertas globales dinámicas -->
         <div id="alerta-global" class="alert hidden" role="status" aria-live="polite"></div>
 
-        <!-- Asistencia por voz desde el inicio para personas invidentes o quienes prefieran guía hablada -->
         <section class="voice-assist-bar" aria-label="Asistencia por voz de Filito">
             <div class="voice-assist-bar__info">
                 <span class="voice-assist-bar__icon" aria-hidden="true">
@@ -78,7 +73,6 @@
             </button>
         </section>
 
-        <!-- Indicador de progreso (pasos 1 a 4 con íconos SVG inline) -->
         <nav class="stepper" aria-label="Progreso de solicitud de turno">
             <ol class="stepper__list">
                 <li class="stepper__item is-active" data-step="1">
@@ -123,12 +117,9 @@
             </ol>
         </nav>
 
-        <!-- =================================================================
-             PASO 1: BENTO GRID EDITORIAL DE BIENVENIDA
-             ================================================================= -->
+        <!-- PASO 1 -->
         <section id="paso-1" class="view-section bento-shell" aria-labelledby="titulo-bienvenida">
             <div class="bento-grid">
-                <!-- Celda Hero Editorial -->
                 <div class="bento-tile bento-hero">
                     <div>
                         <div class="editorial-meta">
@@ -148,10 +139,8 @@
                     </div>
 
                     <div>
-                        <!-- Aviso si alguna cola está pausada -->
                         <div id="aviso-colas-pausadas" class="alert alert--info hidden" role="status"></div>
 
-                        <!-- Acceso directo si ya existe un turno guardado en este dispositivo -->
                         <div id="bloque-turno-guardado" class="saved-turn-box hidden">
                             <p>Tienes un turno activo guardado en este navegador (<strong id="saved-turn-code">--</strong>).</p>
                             <button type="button" id="btn-recuperar-turno" class="btn btn--secondary btn--full">
@@ -165,10 +154,8 @@
                     </div>
                 </div>
 
-                <!-- Celda Visual (imagenes/hero.webp + SVG inline de respaldo) -->
                 <div class="bento-tile bento-visual" aria-hidden="true">
                     <div class="hero-visual">
-                        <!-- Imagen reservada: imagenes/hero.webp (360x280 / 720x560 Retina) - Ilustración principal de portada en Bienvenida -->
                         <img
                             src="imagenes/hero.png"
                             alt="Ilustración de atención digital Fila Cero"
@@ -176,40 +163,31 @@
                             width="360"
                             height="280"
                             onload="this.classList.remove('hidden');this.nextElementSibling.classList.add('hidden')"
-                            onerror="this.classList.add('hidden')"
+                            onerror="if(!this.dataset.jpg){this.dataset.jpg='1';this.src=this.src.replace(/\.png$/i,'.jpg');}else{this.classList.add('hidden');}"
                         >
                         <svg class="hero-visual__svg" viewBox="0 0 320 260" width="320" height="260" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <circle cx="164" cy="132" r="106" fill="#7CC4F8" fill-opacity="0.28"/>
                             <circle cx="242" cy="64" r="34" fill="#1E5BD8" fill-opacity="0.14"/>
-
-                            <!-- Tarjeta reloj flotante -->
                             <rect x="26" y="34" width="106" height="58" rx="14" fill="#FFFFFF" stroke="#D2E2FA" stroke-width="2"/>
                             <circle cx="54" cy="63" r="15" fill="#EBF4FF" stroke="#1E5BD8" stroke-width="2.2"/>
                             <path d="M54 55v8l5 3" stroke="#1E5BD8" stroke-width="2.2" stroke-linecap="round"/>
                             <rect x="76" y="54" width="40" height="7" rx="3.5" fill="#0B2447"/>
                             <rect x="76" y="66" width="28" height="6" rx="3" fill="#7CC4F8"/>
-
-                            <!-- Silueta persona estilizada con celular -->
                             <circle cx="108" cy="116" r="20" fill="#0B2447"/>
                             <path d="M72 222c0-32 16-54 36-54s36 22 36 54H72z" fill="#1E5BD8"/>
                             <path d="M124 178l34-12" stroke="#1E5BD8" stroke-width="14" stroke-linecap="round"/>
-
-                            <!-- Smartphone con código QR y turno -->
                             <rect x="148" y="68" width="106" height="164" rx="20" fill="#0B2447"/>
                             <rect x="155" y="77" width="92" height="146" rx="14" fill="#FFFFFF"/>
                             <rect x="184" y="82" width="34" height="5" rx="2.5" fill="#D2E2FA"/>
-
                             <rect x="165" y="96" width="72" height="46" rx="10" fill="#EBF4FF" stroke="#7CC4F8" stroke-width="1.5"/>
                             <rect x="176" y="106" width="50" height="8" rx="4" fill="#1E5BD8"/>
                             <rect x="183" y="121" width="36" height="10" rx="5" fill="#7C5CFF"/>
-
                             <rect x="173" y="154" width="56" height="56" rx="10" fill="#F3F8FF" stroke="#D2E2FA" stroke-width="1.5"/>
                             <rect x="182" y="163" width="14" height="14" rx="3" fill="#0B2447"/>
                             <rect x="206" y="163" width="14" height="14" rx="3" fill="#0B2447"/>
                             <rect x="182" y="187" width="14" height="14" rx="3" fill="#0B2447"/>
                             <rect x="206" y="187" width="6" height="6" rx="1.5" fill="#1E5BD8"/>
                             <rect x="214" y="195" width="6" height="6" rx="1.5" fill="#18B27A"/>
-
                             <circle cx="262" cy="186" r="22" fill="#18B27A"/>
                             <path d="M253 186l6 6 12-12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
@@ -220,7 +198,6 @@
                     </div>
                 </div>
 
-                <!-- Métricas en vivo escalonadas -->
                 <div class="info-grid" aria-label="Estado actual de atención">
                     <article class="info-tile">
                         <div class="info-tile__top">
@@ -272,7 +249,6 @@
                     </article>
                 </div>
 
-                <!-- Tarjetas Bento informativas -->
                 <article class="bento-tile bento-feature bento-feature--dual">
                     <div>
                         <span class="editorial-kicker">Sistema de colas inteligentes</span>
@@ -294,15 +270,13 @@
                         <h2 class="bento-feature__title">Validación respetuosa y clara</h2>
                     </div>
                     <p class="bento-feature__text">
-                        Para adultos mayores, mujeres embarazadas o personas con discapacidad: solo adjunta tu documento acreditativo, nunca fotos personales.
+                        Para adultos mayores, mujeres embarazadas, personas con discapacidad o discapacidad visual: cada condición tiene su proceso claro y respetuoso.
                     </p>
                 </article>
             </div>
         </section>
 
-        <!-- =================================================================
-             PASO 2: FORMULARIO DE REGISTRO
-             ================================================================= -->
+        <!-- PASO 2 -->
         <section id="paso-2" class="card view-section hidden" aria-labelledby="titulo-registro">
             <div class="card__header">
                 <span class="editorial-kicker">Paso 02 · Identificación</span>
@@ -378,9 +352,7 @@
             </form>
         </section>
 
-        <!-- =================================================================
-             PASO 3: ELECCIÓN DE COLA Y VALIDACIÓN PREFERENCIAL
-             ================================================================= -->
+        <!-- PASO 3 -->
         <section id="paso-3" class="card view-section hidden" aria-labelledby="titulo-cola">
             <div class="card__header">
                 <span class="editorial-kicker">Paso 03 · Selección de cola</span>
@@ -440,14 +412,13 @@
                                     </span>
                                 </div>
                                 <p class="queue-card__desc">
-                                    Para adultos mayores, mujeres embarazadas, personas con discapacidad u otra condición acreditada.
+                                    Para adultos mayores, mujeres embarazadas, personas con discapacidad o discapacidad visual.
                                 </p>
                             </div>
                         </label>
                     </div>
                 </fieldset>
 
-                <!-- Panel condicional para Cola Preferencial -->
                 <div id="panel-preferencial" class="preferential-box hidden">
                     <h3 class="preferential-box__title">Acreditación de atención preferencial</h3>
 
@@ -458,65 +429,70 @@
                             <option value="embarazada">Mujer embarazada</option>
                             <option value="discapacidad">Persona con discapacidad</option>
                             <option value="adulto_mayor">Adulto mayor (60+ años)</option>
+                            <option value="ciega">Persona ciega o con discapacidad visual</option>
                             <option value="otra_condicion">Otra condición médica prioritaria</option>
                         </select>
                         <p class="form-error" id="error-condicion" aria-live="polite"></p>
                     </div>
 
-                    <!-- Texto dinámico según condición -->
                     <div id="instruccion-documento" class="doc-instruction hidden" aria-live="polite">
                         <p id="instruccion-documento-texto"></p>
                     </div>
 
-                    <!-- Aviso obligatorio de privacidad -->
-                    <div class="privacy-notice" role="note">
-                        <strong>Privacidad y respeto:</strong> Sube únicamente el documento acreditativo. <strong>Nunca subas fotos de tu persona ni de tu cuerpo.</strong>
+                    <!-- Aviso para verificación presencial ('ciega' o modo voz) -->
+                    <div id="aviso-verificacion-presencial" class="alert alert--info hidden" role="status" aria-live="polite">
+                        Tu condición se verificará de forma presencial en ventanilla. Recibirás un turno provisional en la cola general para no quedar sin número.
                     </div>
 
-                    <div class="form-group">
-                        <label for="input-documento" class="form-label">
-                            Documento acreditativo (imagen JPG/PNG/WebP o PDF, máx. 5 MB) <span class="required">*</span>
-                        </label>
-                        <label class="file-dropzone" for="input-documento" id="dropzone-documento">
-                            <input
-                                type="file"
-                                id="input-documento"
-                                name="documento"
-                                accept="image/jpeg,image/png,image/webp,application/pdf"
-                                class="sr-only"
-                            >
-                            <span class="file-dropzone__icon" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                    <path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3"/>
-                                </svg>
-                            </span>
-                            <span class="file-dropzone__text">Toca aquí para seleccionar o tomar foto del documento</span>
-                            <span id="archivo-seleccionado" class="file-dropzone__filename">Ningún archivo seleccionado</span>
-                        </label>
-                        <p class="form-error" id="error-documento" aria-live="polite"></p>
-                    </div>
-
-                    <!-- Previsualización segura del documento -->
-                    <div id="preview-documento" class="doc-preview hidden">
-                        <img id="preview-imagen" alt="Vista previa del documento adjunto" class="hidden">
-                        <div id="preview-pdf" class="doc-preview__pdf hidden">
-                            <span>Documento PDF listo para enviar</span>
-                            <strong id="preview-pdf-nombre"></strong>
+                    <!-- Bloque de carga de documento (se oculta en 'ciega' o modo voz) -->
+                    <div id="bloque-documento-preferencial">
+                        <div class="privacy-notice" role="note">
+                            <strong>Privacidad y respeto:</strong> Sube únicamente el documento acreditativo. <strong>Nunca subas fotos de tu persona ni de tu cuerpo.</strong>
                         </div>
-                    </div>
 
-                    <!-- Progreso del análisis OCR / IA -->
-                    <div id="ocr-progreso" class="ocr-status hidden" aria-live="polite">
-                        <div class="ocr-status__bar">
-                            <div id="ocr-barra-fill" class="ocr-status__fill" style="width: 0%"></div>
+                        <div class="form-group">
+                            <label for="input-documento" class="form-label">
+                                Documento acreditativo (imagen JPG/PNG/WebP o PDF, máx. 5 MB) <span class="required">*</span>
+                            </label>
+                            <label class="file-dropzone" for="input-documento" id="dropzone-documento">
+                                <input
+                                    type="file"
+                                    id="input-documento"
+                                    name="documento"
+                                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                                    class="sr-only"
+                                >
+                                <span class="file-dropzone__icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                        <path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3"/>
+                                    </svg>
+                                </span>
+                                <span class="file-dropzone__text">Toca aquí para seleccionar o tomar foto del documento</span>
+                                <span id="archivo-seleccionado" class="file-dropzone__filename">Ningún archivo seleccionado</span>
+                            </label>
+                            <p class="form-error" id="error-documento" aria-live="polite"></p>
                         </div>
-                        <p id="ocr-estado-texto" class="ocr-status__text">Analizando documento en tu navegador...</p>
-                    </div>
 
-                    <p class="form-hint">
-                        Tu solicitud pasará brevemente por revisión del personal encargado antes de confirmar el pase prioritario.
-                    </p>
+                        <div id="preview-documento" class="doc-preview hidden">
+                            <img id="preview-imagen" alt="Vista previa del documento adjunto" class="hidden">
+                            <div id="preview-pdf" class="doc-preview__pdf hidden">
+                                <span>Documento PDF listo para enviar</span>
+                                <strong id="preview-pdf-nombre"></strong>
+                            </div>
+                        </div>
+
+                        <div id="ocr-progreso" class="ocr-status hidden" aria-live="polite">
+                            <div class="ocr-status__bar">
+                                <div id="ocr-barra-fill" class="ocr-status__fill" style="width: 0%"></div>
+                            </div>
+                            <p id="ocr-estado-texto" class="ocr-status__text">Analizando documento en tu navegador...</p>
+                        </div>
+
+                        <p class="form-hint">
+                            Tu solicitud pasará brevemente por revisión del personal encargado antes de confirmar el pase prioritario.
+                        </p>
+                    </div>
                 </div>
 
                 <div class="form-actions">
@@ -529,9 +505,7 @@
             </form>
         </section>
 
-        <!-- =================================================================
-             PASO 4: VISTA EN VIVO DEL TURNO
-             ================================================================= -->
+        <!-- PASO 4 -->
         <section id="paso-4" class="card view-section hidden" aria-labelledby="titulo-mi-turno">
             <div class="ticket-header">
                 <div>
@@ -546,10 +520,8 @@
                 </button>
             </div>
 
-            <!-- Alerta de proximidad o llamado a módulo -->
             <div id="alerta-llamado-turno" class="call-banner hidden" role="alert" aria-live="assertive"></div>
 
-            <!-- Tarjeta tipo pase editorial -->
             <div class="ticket-card">
                 <div class="ticket-card__top">
                     <span id="ticket-cola-badge" class="queue-badge">--</span>
@@ -579,7 +551,6 @@
                 </div>
             </div>
 
-            <!-- Panel alternativo si la solicitud preferencial es rechazada -->
             <div id="panel-rechazo-preferencial" class="alert alert--warning hidden" role="region" aria-label="Opciones ante solicitud preferencial rechazada">
                 <p><strong>Tu solicitud preferencial no pudo ser validada.</strong></p>
                 <p id="motivo-rechazo-texto">Puedes sacar un turno en la cola general o acercarte a ventanilla para verificación presencial.</p>
@@ -610,7 +581,6 @@
         </nav>
     </footer>
 
-    <!-- Modal accesible de confirmación de cancelación -->
     <div id="modal-cancelar" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-cancelar-titulo">
         <div class="modal__backdrop"></div>
         <div class="modal__content card">
@@ -623,8 +593,7 @@
         </div>
     </div>
 
-    <!-- Mascota oficial y asistente virtual Filito (esquina inferior derecha) -->
-    <!-- Mascota oficial y asistente virtual Filito (esquina inferior derecha) -->
+    <!-- Mascota oficial y asistente virtual Filito -->
     <aside id="faq-widget" class="faq-widget" aria-label="Filito, asistente virtual de Fila Cero">
         <section id="faq-panel" class="faq-panel hidden" aria-labelledby="faq-titulo">
             <header class="faq-panel__header">
@@ -672,10 +641,9 @@
                 <button type="button" class="faq-chip" data-pregunta="¿Cómo puedo sacar un turno?">¿Cómo puedo sacar un turno?</button>
                 <button type="button" class="faq-chip" data-pregunta="¿Cómo funcionan las colas?">¿Cómo funcionan las colas?</button>
                 <button type="button" class="faq-chip" data-pregunta="¿Cómo funciona la atención preferencial?">Atención preferencial</button>
-                <button type="button" class="faq-chip" data-pregunta="¿Cómo puedo cancelar mi solicitud?">¿Cómo cancelar?</button>
+                <button type="button" class="faq-chip" data-pregunta="¿Qué pasa si soy persona ciega o con discapacidad visual?">Persona ciega</button>
             </div>
 
-            <!-- Escenario inferior: controles flotantes a la izquierda + Filito 3D a la derecha -->
             <div class="faq-stage">
                 <div class="faq-stage__controls">
                     <button type="button" id="btn-faq-voz-respuesta" class="faq-voice-pill" aria-pressed="false" aria-label="Activar o desactivar asistencia por voz">
@@ -718,7 +686,6 @@
                     </form>
                 </div>
 
-                <!-- Filito 3D-Glossy grande integrado en el panel -->
                 <div id="faq-stage-mascot" class="faq-stage__mascot" aria-hidden="true">
                     <svg class="filito-svg" viewBox="0 0 120 120" fill="none">
                         <defs>
@@ -738,74 +705,51 @@
                                 <stop offset="100%" stop-color="#0B2447"/>
                             </radialGradient>
                         </defs>
-
                         <g class="filito-sparkles">
                             <circle cx="18" cy="24" r="3.5" fill="#18B27A"/>
                             <circle cx="102" cy="24" r="3.5" fill="#7CC4F8"/>
                             <circle cx="60" cy="10" r="3" fill="#18B27A"/>
                         </g>
-
-                        <!-- Sombra en suelo -->
                         <ellipse cx="60" cy="109" rx="26" ry="5" fill="#0B2447" fill-opacity="0.12"/>
-
-                        <!-- Patitas -->
                         <rect x="40" y="92" width="13" height="14" rx="6.5" fill="url(#filitoStageBody)" stroke="#B4CCF5" stroke-width="1.5"/>
                         <rect x="40" y="99" width="13" height="7" rx="3.5" fill="url(#filitoStageTech)"/>
                         <rect x="67" y="92" width="13" height="14" rx="6.5" fill="url(#filitoStageBody)" stroke="#B4CCF5" stroke-width="1.5"/>
                         <rect x="67" y="99" width="13" height="7" rx="3.5" fill="url(#filitoStageTech)"/>
-
-                        <!-- Brazo izquierdo saludando -->
                         <g class="filito-arm-left">
                             <path d="M31 64C21 56 15 48 19 42c3-5 10-1 14 7l3 10-5 5z" fill="url(#filitoStageBody)" stroke="#B4CCF5" stroke-width="1.5"/>
                             <circle cx="21" cy="44" r="3.5" fill="#7CC4F8"/>
                         </g>
-
-                        <!-- Brazo derecho -->
                         <g class="filito-arm-right">
                             <path d="M89 65c8 5 13 13 9 19-3 4-9 2-12-5l-3-9 6-5z" fill="url(#filitoStageBody)" stroke="#B4CCF5" stroke-width="1.5"/>
                             <circle cx="96" cy="80" r="3.5" fill="#7CC4F8"/>
                         </g>
-
-                        <!-- Diadema tecnológica -->
                         <path d="M23 53C23 29 39 17 60 17s37 12 37 36" stroke="url(#filitoStageTech)" stroke-width="6" stroke-linecap="round"/>
-
-                        <!-- Cuerpo / cabeza redonda blanca 3D -->
                         <circle cx="60" cy="59" r="36" fill="url(#filitoStageBody)" stroke="#C6DCFC" stroke-width="1.5"/>
                         <ellipse cx="47" cy="36" rx="14" ry="7" transform="rotate(-18 47 36)" fill="#FFFFFF" fill-opacity="0.85"/>
-
-                        <!-- Auriculares laterales azul/celeste -->
                         <rect x="17" y="47" width="10" height="22" rx="5" fill="url(#filitoStageTech)"/>
                         <circle cx="22" cy="58" r="3" fill="#7CC4F8"/>
                         <rect x="93" y="47" width="10" height="22" rx="5" fill="url(#filitoStageTech)"/>
                         <circle cx="98" cy="58" r="3" fill="#7CC4F8"/>
-
-                        <!-- Ojitos expresivos luminosos -->
                         <g class="filito-eyes">
                             <circle cx="46" cy="55" r="8.5" fill="#0B2447"/>
                             <circle cx="46" cy="55" r="6" fill="url(#filitoStageEye)"/>
                             <circle cx="43.5" cy="52" r="2.6" fill="#FFFFFF"/>
                             <circle cx="48.5" cy="57.5" r="1.2" fill="#FFFFFF"/>
-
                             <circle cx="74" cy="55" r="8.5" fill="#0B2447"/>
                             <circle cx="74" cy="55" r="6" fill="url(#filitoStageEye)"/>
                             <circle cx="71.5" cy="52" r="2.6" fill="#FFFFFF"/>
                             <circle cx="76.5" cy="57.5" r="1.2" fill="#FFFFFF"/>
                         </g>
-
-                        <!-- Mejillas suaves y boquita -->
                         <ellipse cx="37" cy="65" rx="4" ry="2.2" fill="#7CC4F8" fill-opacity="0.45"/>
                         <ellipse cx="83" cy="65" rx="4" ry="2.2" fill="#7CC4F8" fill-opacity="0.45"/>
                         <path class="filito-mouth-normal" d="M53 68c4 4.5 10 4.5 14 0" stroke="#0B2447" stroke-width="3" stroke-linecap="round"/>
                         <path class="filito-mouth-happy" d="M51 67c5 6 13 6 18 0" stroke="#18B27A" stroke-width="3.2" stroke-linecap="round"/>
-
-                        <!-- Detalle en pecho -->
                         <rect x="52" y="81" width="16" height="5" rx="2.5" fill="#7CC4F8" fill-opacity="0.8"/>
                     </svg>
                 </div>
             </div>
         </section>
 
-        <!-- Botón flotante cuando el panel está cerrado -->
         <button
             type="button"
             id="btn-faq-toggle"
@@ -863,7 +807,6 @@
         </button>
     </aside>
 
-    <!-- Dependencias por CDN (sin frameworks, compatible con GitHub Pages) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <script src="js/supabase.js"></script>

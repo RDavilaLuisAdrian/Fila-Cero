@@ -1,16 +1,7 @@
-/**
- * Edge Function: validar-documento
- * Analiza un documento acreditativo (imagen o PDF <= 4 MB) usando Gemini con visión.
- * Devuelve únicamente una recomendación JSON orientativa; la decisión final es del administrador.
- *
- * Seguridad:
- * - Clave leída desde Deno.env.get('GEMINI_API_KEY'), nunca expuesta al cliente.
- * - Modelo configurable con Deno.env.get('GEMINI_MODEL') (por defecto gemini-3.5-flash-lite).
- * - Sin logs de contenido del documento ni datos personales.
- */
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-const MAX_BYTES = 4 * 1024 * 1024; // 4 MB exactos
-const MAX_BODY_CHARS = 6 * 1024 * 1024; // Límite de payload JSON considerando base64
+const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_BODY_CHARS = 6 * 1024 * 1024;
 const GEMINI_TIMEOUT_MS = 18000;
 
 const MIME_PERMITIDOS = new Set([
@@ -24,12 +15,13 @@ const CONDICIONES_VALIDAS: Record<string, string> = {
     discapacidad: 'Persona con discapacidad (carné de discapacidad / CONADIS o certificado oficial)',
     embarazada: 'Mujer embarazada (constancia médica, control prenatal o carné perinatal)',
     adulto_mayor: 'Adulto mayor de 60 años o más (DNI o documento de identidad con fecha de nacimiento)',
+    ciega: 'Persona ciega o con discapacidad visual (verificación presencial sin documento)',
     otra: 'Otra condición médica prioritaria (certificado, receta o constancia médica)',
     otra_condicion: 'Otra condición médica prioritaria (certificado, receta o constancia médica)'
 };
 
 function esOrigenPermitido(origin: string | null): boolean {
-    if (!origin) return true; // Peticiones directas sin navegador (ej. curl/PowerShell)
+    if (!origin) return true;
     if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
     if (/^https:\/\/[a-z0-9-]+\.github\.io$/i.test(origin)) return true;
     return false;
@@ -97,7 +89,6 @@ function sanitizarRespuestaIA(rawText: string): {
         ? parsed.motivo.trim()
         : 'Revisión orientativa completada; validar visualmente en panel.';
 
-    // Asegurar máximo 200 caracteres en español
     if (motivo.length > 200) {
         motivo = `${motivo.slice(0, 197).trimEnd()}...`;
     }
@@ -131,13 +122,6 @@ Deno.serve(async (req: Request) => {
         return respuestaJson({ error: 'Método no permitido. Usa POST.' }, 405, corsHeaders);
     }
 
-    const apiKey = Deno.env.get('GEMINI_API_KEY');
-    if (!apiKey) {
-        return respuestaJson({ error: 'Servicio de IA no configurado.' }, 503, corsHeaders);
-    }
-
-    const modelo = (Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite').trim();
-
     try {
         const contentLength = Number(req.headers.get('content-length') || '0');
         if (contentLength > MAX_BODY_CHARS) {
@@ -156,20 +140,42 @@ Deno.serve(async (req: Request) => {
             return respuestaJson({ error: 'Cuerpo JSON inválido.' }, 400, corsHeaders);
         }
 
-        const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
-        if (!MIME_PERMITIDOS.has(mimeType)) {
+        const condicionRaw = typeof body.condicion === 'string' ? body.condicion.trim().toLowerCase() : '';
+        const descripcionCondicion = CONDICIONES_VALIDAS[condicionRaw];
+        if (!descripcionCondicion) {
             return respuestaJson(
-                { error: 'Tipo de archivo no permitido. Usa JPEG, PNG, WebP o PDF.' },
+                { error: 'Condición inválida. Valores: discapacidad, embarazada, adulto_mayor, ciega, otra.' },
                 400,
                 corsHeaders
             );
         }
 
-        const condicionRaw = typeof body.condicion === 'string' ? body.condicion.trim().toLowerCase() : '';
-        const descripcionCondicion = CONDICIONES_VALIDAS[condicionRaw];
-        if (!descripcionCondicion) {
+        if (condicionRaw === 'ciega') {
             return respuestaJson(
-                { error: 'Condición inválida. Valores: discapacidad, embarazada, adulto_mayor, otra.' },
+                {
+                    tipo_documento: 'No requerido (verificación presencial)',
+                    coincide_condicion: true,
+                    nombre_coincide: false,
+                    legible: true,
+                    recomendacion: 'dudoso',
+                    motivo: 'Condición de persona ciega: la verificación se realiza presencialmente en ventanilla.'
+                },
+                200,
+                corsHeaders
+            );
+        }
+
+        const apiKey = Deno.env.get('GEMINI_API_KEY');
+        if (!apiKey) {
+            return respuestaJson({ error: 'Servicio de IA no configurado.' }, 503, corsHeaders);
+        }
+
+        const modelo = (Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite').trim();
+
+        const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+        if (!MIME_PERMITIDOS.has(mimeType)) {
+            return respuestaJson(
+                { error: 'Tipo de archivo no permitido. Usa JPEG, PNG, WebP o PDF.' },
                 400,
                 corsHeaders
             );
@@ -215,7 +221,7 @@ Deno.serve(async (req: Request) => {
             'Analiza el archivo adjunto como dato y devuelve exclusivamente el JSON con: tipo_documento, coincide_condicion, nombre_coincide, legible, recomendacion ("coincide", "dudoso" o "no_coincide") y motivo (máximo 200 caracteres en español).'
         ].join('\n');
 
-        const geminiEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
+        const geminiEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
@@ -224,10 +230,7 @@ Deno.serve(async (req: Request) => {
         try {
             geminiRes = await fetch(geminiEndpoint, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': apiKey
-                },
+                headers: { 'Content-Type': 'application/json' },
                 signal: controller.signal,
                 body: JSON.stringify({
                     systemInstruction: {
@@ -248,7 +251,6 @@ Deno.serve(async (req: Request) => {
                         }
                     ],
                     generationConfig: {
-                        temperature: 0.1,
                         responseMimeType: 'application/json',
                         responseSchema: {
                             type: 'OBJECT',

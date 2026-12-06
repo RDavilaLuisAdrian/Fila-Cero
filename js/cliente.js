@@ -3,7 +3,7 @@
  * Flujo completo del portal cliente de Fila Cero:
  * - Bienvenida institucional y métricas en vivo
  * - Registro validado (nombres, apellidos, celular de 9 dígitos, servicio)
- * - Elección de cola (general / preferencial con documento, OCR y validación IA opcional)
+ * - Elección de cola (general / preferencial con documento y OCR+IA, o verificación presencial sin documento)
  * - Ticket digital actualizado en tiempo real con Supabase Realtime
  * - Alertas con sonido (Web Audio API) y vibración (navigator.vibrate)
  * - Cancelación de turno y alternativa ante rechazo preferencial
@@ -14,7 +14,6 @@
     const FC = global.FilaCeroSupabase;
     const OCR = global.FilaCeroOCR;
 
-    // Estado interno de la aplicación cliente
     const state = {
         pasoActual: 1,
         config: null,
@@ -37,7 +36,6 @@
         alertaLlamadoEmitidaParaModulo: null
     };
 
-    // Referencias del DOM (coinciden con index.html)
     const dom = {};
 
     function cacheDOM() {
@@ -54,6 +52,7 @@
             'form-cola-cliente', 'cola-general', 'cola-preferencial',
             'panel-preferencial', 'select-condicion', 'error-condicion',
             'instruccion-documento', 'instruccion-documento-texto',
+            'aviso-verificacion-presencial', 'bloque-documento-preferencial',
             'input-documento', 'archivo-seleccionado', 'error-documento',
             'preview-documento', 'preview-imagen', 'preview-pdf', 'preview-pdf-nombre',
             'ocr-progreso', 'ocr-barra-fill', 'ocr-estado-texto',
@@ -75,9 +74,13 @@
         dom.radiosCola = document.querySelectorAll('input[name="cola"]');
     }
 
-    // ------------------------------------------------------------------------
-    // Utilidades de interfaz y notificaciones
-    // ------------------------------------------------------------------------
+    function estaModoVozActivo() {
+        return Boolean(
+            (typeof global.FilaCeroVozActivo === 'function' && global.FilaCeroVozActivo()) ||
+            (document.getElementById('btn-activar-voz-accesible') &&
+             document.getElementById('btn-activar-voz-accesible').classList.contains('is-active'))
+        );
+    }
 
     function mostrarAlertaGlobal(mensaje, tipo = 'danger') {
         if (!dom['alerta-global']) return;
@@ -191,7 +194,7 @@
                 tocarNota(659.25, ahora + 0.18, 0.22);
             }
         } catch (_e) {
-            // Ignorar bloqueo de audio si el usuario aún no interactuó
+            // Ignorar bloqueo de audio
         }
     }
 
@@ -227,7 +230,7 @@
                 })
             );
         } catch (_e) {
-            // Ignorar si el navegador bloquea localStorage
+            // Ignorar
         }
     }
 
@@ -249,8 +252,9 @@
     }
 
     // ------------------------------------------------------------------------
-    // Carga inicial de institución, servicios y cola pública
+    // Carga inicial
     // ------------------------------------------------------------------------
+
     function inicioDelDiaISO() {
         const ahora = new Date();
         ahora.setHours(0, 0, 0, 0);
@@ -360,7 +364,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Validación Paso 2: Datos del ciudadano
+    // Paso 2
     // ------------------------------------------------------------------------
 
     function manejarSubmitPaso2(event) {
@@ -404,10 +408,11 @@
 
         state.datosRegistro = { nombres, apellidos, celular, servicio };
         irAPaso(3);
+        actualizarUICola();
     }
 
     // ------------------------------------------------------------------------
-    // Paso 3: Cola, condición preferencial, vista previa y envío con OCR + IA
+    // Paso 3: Cola, condición, verificación presencial vs documento + OCR/IA
     // ------------------------------------------------------------------------
 
     function obtenerColaSeleccionada() {
@@ -417,6 +422,10 @@
     function actualizarUICola() {
         const esPreferencial = obtenerColaSeleccionada() === 'preferencial';
         dom['panel-preferencial'].classList.toggle('hidden', !esPreferencial);
+
+        if (esPreferencial) {
+            actualizarInstruccionCondicion();
+        }
 
         if (state.config) {
             const pausada = esPreferencial
@@ -437,15 +446,38 @@
     function actualizarInstruccionCondicion() {
         const condicion = dom['select-condicion'].value;
         const info = FC.CONDICIONES_PREFERENCIALES[condicion];
+        const modoVoz = estaModoVozActivo();
+        const esSinDocumento = condicion === 'ciega' || modoVoz;
 
         if (!info) {
             dom['instruccion-documento'].classList.add('hidden');
             dom['instruccion-documento-texto'].textContent = '';
-            return;
+        } else {
+            dom['instruccion-documento-texto'].textContent = modoVoz && condicion !== 'ciega'
+                ? 'En el modo de voz no necesitas subir ningún documento: tu condición se verificará en ventanilla.'
+                : info.instruccion;
+            dom['instruccion-documento'].classList.remove('hidden');
         }
 
-        dom['instruccion-documento-texto'].textContent = info.instruccion;
-        dom['instruccion-documento'].classList.remove('hidden');
+        if (dom['bloque-documento-preferencial']) {
+            dom['bloque-documento-preferencial'].classList.toggle('hidden', esSinDocumento);
+        }
+        if (dom['input-documento']) {
+            dom['input-documento'].disabled = esSinDocumento;
+        }
+        if (dom['aviso-verificacion-presencial']) {
+            if (esSinDocumento) {
+                dom['aviso-verificacion-presencial'].textContent =
+                    'Tu condición se verificará de forma presencial en ventanilla. Recibirás un turno provisional en la cola general para no quedar sin número.';
+                dom['aviso-verificacion-presencial'].classList.remove('hidden');
+            } else {
+                dom['aviso-verificacion-presencial'].classList.add('hidden');
+            }
+        }
+
+        if (esSinDocumento && dom['error-documento']) {
+            dom['error-documento'].textContent = '';
+        }
     }
 
     function limpiarPrevisualizacion() {
@@ -536,19 +568,22 @@
         desbloquearAudio();
 
         const cola = obtenerColaSeleccionada();
+        const origen = estaModoVozActivo() ? 'voz' : 'formulario';
         let condicion = null;
+        let esPresencialSinDocumento = false;
 
         if (cola === 'preferencial') {
             condicion = dom['select-condicion'].value;
-            let validoPref = true;
+            esPresencialSinDocumento = condicion === 'ciega' || origen === 'voz';
 
+            let validoPref = true;
             if (!condicion) {
                 dom['error-condicion'].textContent = 'Selecciona tu condición prioritaria.';
                 dom['select-condicion'].classList.add('is-invalid');
                 validoPref = false;
             }
 
-            if (!state.archivoSeleccionado) {
+            if (!esPresencialSinDocumento && !state.archivoSeleccionado) {
                 dom['error-documento'].textContent = 'Adjunta una imagen o PDF acreditativo para continuar.';
                 validoPref = false;
             }
@@ -559,13 +594,29 @@
         setCargandoBoton(dom['btn-confirmar-turno'], true, 'Procesando...');
 
         try {
+            // Caso A: Condición 'ciega' o modo voz -> sin OCR, sin Gemini, turno provisional general
+            if (cola === 'preferencial' && esPresencialSinDocumento) {
+                const { data, error } = await FC.client.rpc('crear_turno_provisional_presencial', {
+                    p_nombre: state.datosRegistro.nombres,
+                    p_apellidos: state.datosRegistro.apellidos,
+                    p_celular: state.datosRegistro.celular,
+                    p_servicio: state.datosRegistro.servicio,
+                    p_condicion: condicion,
+                    p_origen: origen
+                });
+
+                if (error) throw error;
+                await activarVistaTurnoEnVivo(data);
+                return;
+            }
+
+            // Caso B: Flujo estándar (General o Preferencial con documento + OCR + Gemini)
             let rutaDocumento = null;
             let textoOCR = null;
             let recomendacion = 'dudoso';
             let resultadoIA = null;
 
             if (cola === 'preferencial') {
-                // 1. Ejecutar OCR en navegador + validación orientativa con Gemini
                 const resultadoOCR = await OCR.analizarDocumento(
                     state.archivoSeleccionado,
                     {
@@ -580,12 +631,10 @@
                 recomendacion = resultadoOCR.recomendacion;
                 resultadoIA = resultadoOCR.ia || null;
 
-                // 2. Subir archivo al bucket privado de Supabase Storage
                 actualizarProgresoOCR(100, 'Subiendo documento de forma segura...');
                 rutaDocumento = await subirDocumentoPreferencial(state.archivoSeleccionado);
             }
 
-            // 3. Registrar turno mediante RPC segura en Supabase
             const { data, error } = await FC.client.rpc('crear_turno_cliente', {
                 p_nombre: state.datosRegistro.nombres,
                 p_apellidos: state.datosRegistro.apellidos,
@@ -600,7 +649,6 @@
 
             if (error) throw error;
 
-            // 4. Guardar recomendación IA si estuvo disponible (no bloqueante)
             if (cola === 'preferencial' && resultadoIA) {
                 try {
                     await FC.client.rpc('guardar_validacion_ia_turno', {
@@ -627,7 +675,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Paso 4: Seguimiento del turno en tiempo real (Realtime + alertas)
+    // Paso 4: Seguimiento en vivo
     // ------------------------------------------------------------------------
 
     async function activarVistaTurnoEnVivo(turnoData) {
@@ -720,7 +768,16 @@
         return { delante, minutos };
     }
 
-    function obtenerEtiquetaEstado(estado) {
+    function obtenerEtiquetaEstado(estado, turno) {
+        if (
+            estado === 'en_espera' &&
+            turno &&
+            turno.verificacion_presencial &&
+            turno.solicitud_estado === 'pendiente_verificacion_presencial'
+        ) {
+            return { texto: 'Pendiente de verificación presencial', clase: 'state-badge--pendiente' };
+        }
+
         const mapa = {
             pendiente_revision: { texto: 'Pendiente de revisión', clase: 'state-badge--pendiente' },
             en_espera: { texto: 'En espera', clase: '' },
@@ -737,10 +794,15 @@
         const t = state.miTurno;
         if (!t) return;
 
-        dom['ticket-cola-badge'].textContent =
-            t.cola === 'preferencial' ? 'Cola Preferencial' : 'Cola General';
+        const esPresencialPendiente =
+            t.verificacion_presencial &&
+            t.solicitud_estado === 'pendiente_verificacion_presencial';
 
-        const infoEstado = obtenerEtiquetaEstado(t.estado);
+        dom['ticket-cola-badge'].textContent = esPresencialPendiente
+            ? 'Cola General (Provisional)'
+            : (t.cola === 'preferencial' ? 'Cola Preferencial' : 'Cola General');
+
+        const infoEstado = obtenerEtiquetaEstado(t.estado, t);
         dom['ticket-estado-badge'].textContent = infoEstado.texto;
         dom['ticket-estado-badge'].className = `state-badge ${infoEstado.clase}`.trim();
 
@@ -774,7 +836,25 @@
                 'Tu documento está en revisión por el personal encargado. Esta pantalla se actualizará automáticamente sin recargar.',
                 'info'
             );
-        } else if (t.estado === 'en_espera' && delante !== null && delante <= 2) {
+        } else if (esPresencialPendiente && t.estado === 'en_espera') {
+            mostrarAlertaGlobal(
+                `Tu condición se verificará de forma presencial en ventanilla. Mientras tanto, tienes el turno provisional ${t.codigo} en la cola general: si el administrador aprueba tu solicitud pasarás a la cola preferencial; si la rechaza, conservarás este turno en la cola general.`,
+                'info'
+            );
+        } else if (t.verificacion_presencial && t.solicitud_estado === 'aprobado' && t.cola === 'preferencial' && t.estado === 'en_espera') {
+            mostrarAlertaGlobal(
+                `¡Tu solicitud preferencial fue aprobada! Pasaste a la cola preferencial con el código ${t.codigo}.`,
+                'success'
+            );
+        } else if (t.verificacion_presencial && t.solicitud_estado === 'rechazado' && t.estado === 'en_espera') {
+            const motivoTxt = t.motivo_rechazo ? ` (${t.motivo_rechazo})` : '';
+            mostrarAlertaGlobal(
+                `Tu solicitud preferencial no fue aprobada${motivoTxt}, pero conservas tu turno ${t.codigo} en la cola general.`,
+                'warning'
+            );
+        }
+
+        if (t.estado === 'en_espera' && delante !== null && delante <= 2) {
             const msg = delante === 0
                 ? '¡Prepárate! Eres el siguiente turno en ser llamado.'
                 : `¡Atento! Faltan ${delante} turno(s) antes que tú.`;
@@ -882,7 +962,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Cancelación de turno y cambio a cola general tras rechazo
+    // Cancelación y cola general tras rechazo
     // ------------------------------------------------------------------------
 
     function abrirModalCancelar() {
@@ -960,6 +1040,9 @@
         dom['cola-general'].checked = true;
         dom['panel-preferencial'].classList.add('hidden');
         dom['instruccion-documento'].classList.add('hidden');
+        if (dom['aviso-verificacion-presencial']) dom['aviso-verificacion-presencial'].classList.add('hidden');
+        if (dom['bloque-documento-preferencial']) dom['bloque-documento-preferencial'].classList.remove('hidden');
+        if (dom['input-documento']) dom['input-documento'].disabled = false;
         dom['archivo-seleccionado'].textContent = 'Ningún archivo seleccionado';
         dom['bloque-turno-guardado'].classList.add('hidden');
 
@@ -968,7 +1051,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Registro de eventos e inicialización
+    // Eventos
     // ------------------------------------------------------------------------
 
     function enlazarEventos() {
@@ -1008,6 +1091,12 @@
 
         dom['select-condicion'].addEventListener('change', actualizarInstruccionCondicion);
         dom['input-documento'].addEventListener('change', manejarSeleccionArchivo);
+
+        document.addEventListener('filacero:modo-voz-cambio', () => {
+            if (state.pasoActual === 3) {
+                actualizarUICola();
+            }
+        });
 
         dom['btn-activar-sonido'].addEventListener('click', () => {
             state.sonidoHabilitado = !state.sonidoHabilitado;

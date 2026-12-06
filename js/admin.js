@@ -3,11 +3,9 @@
  * Lógica completa del Panel de Administrador de Fila Cero:
  * - Protección por Supabase Auth + verificación en admin_profiles
  * - Colas preferencial y general en tiempo real
- * - Llamado inteligente de turnos (prioridad preferencial) y asignación de módulos
- * - Pausar/reanudar colas y aumentar/reducir módulos
- * - Revisión de solicitudes preferenciales con URLs firmadas, OCR, recomendación IA y aprobación/rechazo
- * - Estadísticas del día con gráficos Chart.js
- * - Registro de acciones administrativas (auditoría)
+ * - Llamado inteligente de turnos y asignación de módulos
+ * - Revisión de solicitudes preferenciales: con documento (OCR+IA) y verificación presencial (sin IA)
+ * - Estadísticas del día con gráficos Chart.js y registro de acciones (auditoría)
  */
 (function (global) {
     'use strict';
@@ -50,10 +48,6 @@
         });
     }
 
-    // ------------------------------------------------------------------------
-    // Utilidades de fecha, alertas y auditoría
-    // ------------------------------------------------------------------------
-
     function inicioDelDiaISO() {
         const ahora = new Date();
         ahora.setHours(0, 0, 0, 0);
@@ -82,7 +76,7 @@
         global.clearTimeout(state.alertaTimer);
         state.alertaTimer = global.setTimeout(() => {
             dom['admin-alerta'].classList.add('hidden');
-        }, 6000);
+        }, 6500);
     }
 
     async function registrarAccion(accion, detalle, turnoId = null) {
@@ -99,10 +93,6 @@
             console.warn('No se pudo registrar la acción en auditoría:', err);
         }
     }
-
-    // ------------------------------------------------------------------------
-    // Verificación de acceso administrativo
-    // ------------------------------------------------------------------------
 
     async function verificarAccesoAdmin() {
         if (!FC.estaConfigurado()) {
@@ -149,10 +139,6 @@
         }
     }
 
-    // ------------------------------------------------------------------------
-    // Carga completa de datos desde Supabase
-    // ------------------------------------------------------------------------
-
     async function cargarTodo() {
         try {
             const desde = inicioDelDiaISO();
@@ -178,6 +164,8 @@
                         ia_tipo_documento,
                         ia_nombre_coincide,
                         ia_disponible,
+                        origen_solicitud,
+                        verificacion_presencial,
                         estado,
                         creado_en,
                         turnos (
@@ -187,10 +175,12 @@
                             apellidos,
                             celular,
                             servicio,
+                            cola,
+                            estado,
                             creado_en
                         )
                     `)
-                    .eq('estado', 'pendiente')
+                    .in('estado', ['pendiente', 'pendiente_verificacion_presencial'])
                     .order('creado_en', { ascending: true }),
                 FC.client
                     .from('registro_acciones')
@@ -228,15 +218,11 @@
                         state.signedUrlsCache.set(sol.documento_url, data.signedUrl);
                     }
                 } catch (_err) {
-                    // Si falla, la tarjeta mostrará un mensaje de documento no disponible
+                    // Ignorar
                 }
             })
         );
     }
-
-    // ------------------------------------------------------------------------
-    // Renderizado de interfaz
-    // ------------------------------------------------------------------------
 
     function renderizarTodo() {
         renderizarConfiguracion();
@@ -368,6 +354,65 @@
                 const t = sol.turnos || {};
                 const condInfo = FC.CONDICIONES_PREFERENCIALES[sol.condicion];
                 const condNombre = condInfo ? condInfo.etiqueta : sol.condicion;
+                const origenTxt = sol.origen_solicitud === 'voz' ? 'Asistencia por voz' : 'Formulario';
+                const esPresencial = Boolean(
+                    sol.verificacion_presencial || sol.estado === 'pendiente_verificacion_presencial'
+                );
+
+                if (esPresencial) {
+                    return `
+                        <article class="request-card">
+                            <div class="request-card__media">
+                                <div class="presencial-media-card">
+                                    <span class="presencial-media-card__icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                                            <circle cx="9" cy="7" r="4"/>
+                                            <path d="M23 11l-4 4-2-2"/>
+                                        </svg>
+                                    </span>
+                                    <strong>Sin documento adjunto</strong>
+                                    <p>Verificar presencialmente en ventanilla.</p>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="request-card__meta">
+                                    <div>
+                                        <span class="request-card__code">${FC.escaparHTML(t.codigo || '--')} (provisional)</span>
+                                        <div class="section-meta">Solicitado a las ${formatearHora(sol.creado_en)} · Origen: ${FC.escaparHTML(origenTxt)}</div>
+                                    </div>
+                                    <div class="request-card__badges">
+                                        <span class="rec-badge rec-badge--presencial">VERIFICACIÓN PRESENCIAL · SIN IA</span>
+                                    </div>
+                                </div>
+
+                                <div class="request-details">
+                                    <div><strong>Ciudadano:</strong> ${FC.escaparHTML(t.nombre || '')} ${FC.escaparHTML(t.apellidos || '')}</div>
+                                    <div><strong>Celular:</strong> ${FC.escaparHTML(t.celular || '')}</div>
+                                    <div><strong>Servicio:</strong> ${FC.escaparHTML(t.servicio || '')}</div>
+                                    <div><strong>Condición:</strong> ${FC.escaparHTML(condNombre)}</div>
+                                    <div><strong>Origen:</strong> ${FC.escaparHTML(origenTxt)}</div>
+                                    <div><strong>Verificación:</strong> Presencial en ventanilla</div>
+                                </div>
+
+                                <div class="ia-summary-box ia-summary-box--presencial">
+                                    <strong>Sin recomendación de IA ni lectura OCR:</strong>
+                                    <p>No hay análisis de IA porque la verificación es presencial en ventanilla. Si apruebas, el turno pasa a la cola preferencial; si rechazas, conserva su turno provisional en la cola general.</p>
+                                </div>
+
+                                <div class="request-card__actions">
+                                    <button type="button" class="btn btn--sm btn--primary" data-accion="aprobar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}" data-presencial="true">
+                                        ✓ Aprobar pase preferencial
+                                    </button>
+                                    <button type="button" class="btn btn--sm btn--danger-outline" data-accion="rechazar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}" data-presencial="true">
+                                        ✕ Rechazar
+                                    </button>
+                                </div>
+                            </div>
+                        </article>
+                    `;
+                }
+
                 const signedUrl = state.signedUrlsCache.get(sol.documento_url) || '';
                 const esPDF = (sol.documento_url || '').toLowerCase().endsWith('.pdf');
 
@@ -431,7 +476,7 @@
                             <div class="request-card__meta">
                                 <div>
                                     <span class="request-card__code">${FC.escaparHTML(t.codigo || '--')}</span>
-                                    <div class="section-meta">Solicitado a las ${formatearHora(sol.creado_en)}</div>
+                                    <div class="section-meta">Solicitado a las ${formatearHora(sol.creado_en)} · Origen: ${FC.escaparHTML(origenTxt)}</div>
                                 </div>
                                 <div class="request-card__badges">
                                     <span class="rec-badge rec-badge--${FC.escaparHTML(sol.recomendacion)}">
@@ -446,6 +491,7 @@
                                 <div><strong>Celular:</strong> ${FC.escaparHTML(t.celular || '')}</div>
                                 <div><strong>Servicio:</strong> ${FC.escaparHTML(t.servicio || '')}</div>
                                 <div><strong>Condición:</strong> ${FC.escaparHTML(condNombre)}</div>
+                                <div><strong>Origen:</strong> ${FC.escaparHTML(origenTxt)}</div>
                             </div>
 
                             ${bloqueIAHtml}
@@ -454,10 +500,10 @@
                             <pre class="ocr-text-box">${FC.escaparHTML(sol.texto_ocr || 'Sin texto extraído')}</pre>
 
                             <div class="request-card__actions">
-                                <button type="button" class="btn btn--sm btn--primary" data-accion="aprobar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}">
+                                <button type="button" class="btn btn--sm btn--primary" data-accion="aprobar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}" data-presencial="false">
                                     ✓ Aprobar pase preferencial
                                 </button>
-                                <button type="button" class="btn btn--sm btn--danger-outline" data-accion="rechazar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}">
+                                <button type="button" class="btn btn--sm btn--danger-outline" data-accion="rechazar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}" data-presencial="false">
                                     ✕ Rechazar
                                 </button>
                             </div>
@@ -549,7 +595,7 @@
                     datasets: [
                         {
                             data: [metricas.prefTotal, metricas.genTotal],
-                            backgroundColor: ['#0d9488', '#94a3b8'],
+                            backgroundColor: ['#7C5CFF', '#1E5BD8'],
                             borderWidth: 2,
                             borderColor: '#ffffff'
                         }
@@ -584,7 +630,7 @@
                         {
                             label: 'Turnos',
                             data: valoresEstados,
-                            backgroundColor: ['#0284c7', '#0d9488', '#059669', '#d97706'],
+                            backgroundColor: ['#7CC4F8', '#1E5BD8', '#18B27A', '#F5A524'],
                             borderRadius: 6
                         }
                     ]
@@ -790,8 +836,33 @@
         }
     }
 
-    async function aprobarSolicitud(solId, turnoId) {
+    async function aprobarSolicitud(solId, turnoId, esPresencial) {
+        const sol = state.solicitudesPendientes.find((s) => s.id === solId);
+        const origen = sol && sol.origen_solicitud ? sol.origen_solicitud : 'formulario';
+
         try {
+            if (esPresencial) {
+                const { data: res, error } = await FC.client.rpc('resolver_verificacion_presencial', {
+                    p_solicitud_id: solId,
+                    p_decision: 'aprobado',
+                    p_motivo_rechazo: null
+                });
+                if (error) throw error;
+
+                await registrarAccion(
+                    'APROBAR_PREFERENCIAL',
+                    `Verificación presencial aprobada (${res.codigo_anterior} → ${res.codigo_nuevo}, origen: ${res.origen_solicitud})`,
+                    turnoId
+                );
+
+                mostrarAlerta(
+                    `Verificación presencial aprobada. El turno pasó a la cola preferencial (${res.codigo_nuevo}).`,
+                    'success'
+                );
+                await cargarTodo();
+                return;
+            }
+
             const ahora = new Date().toISOString();
 
             const { error: errSol } = await FC.client
@@ -818,7 +889,7 @@
 
             await registrarAccion(
                 'APROBAR_PREFERENCIAL',
-                `Solicitud preferencial aprobada para turno ${turnoAct ? turnoAct.codigo : turnoId}`,
+                `Solicitud preferencial aprobada para turno ${turnoAct ? turnoAct.codigo : turnoId} (origen: ${origen})`,
                 turnoId
             );
 
@@ -829,8 +900,8 @@
         }
     }
 
-    function abrirModalRechazo(solId, turnoId) {
-        state.solicitudRechazoEnCurso = { solId, turnoId };
+    function abrirModalRechazo(solId, turnoId, esPresencial) {
+        state.solicitudRechazoEnCurso = { solId, turnoId, esPresencial };
         dom['input-motivo-rechazo'].value = '';
         dom['modal-rechazar'].classList.remove('hidden');
         dom['input-motivo-rechazo'].focus();
@@ -843,14 +914,42 @@
 
     async function confirmarRechazoSolicitud() {
         if (!state.solicitudRechazoEnCurso) return;
-        const { solId, turnoId } = state.solicitudRechazoEnCurso;
+        const { solId, turnoId, esPresencial } = state.solicitudRechazoEnCurso;
+        const sol = state.solicitudesPendientes.find((s) => s.id === solId);
+        const origen = sol && sol.origen_solicitud ? sol.origen_solicitud : 'formulario';
+
         const motivo =
             dom['input-motivo-rechazo'].value.trim() ||
-            'El documento adjunto no acredita la condición preferencial seleccionada.';
+            (esPresencial
+                ? 'La condición preferencial no pudo verificarse presencialmente en ventanilla.'
+                : 'El documento adjunto no acredita la condición preferencial seleccionada.');
 
         dom['btn-confirmar-rechazo'].disabled = true;
 
         try {
+            if (esPresencial) {
+                const { data: res, error } = await FC.client.rpc('resolver_verificacion_presencial', {
+                    p_solicitud_id: solId,
+                    p_decision: 'rechazado',
+                    p_motivo_rechazo: motivo
+                });
+                if (error) throw error;
+
+                await registrarAccion(
+                    'RECHAZAR_PREFERENCIAL',
+                    `Verificación presencial rechazada (conserva ${res.codigo_conservado} en cola general, origen: ${res.origen_solicitud}): ${motivo}`,
+                    turnoId
+                );
+
+                cerrarModalRechazo();
+                mostrarAlerta(
+                    `Solicitud presencial rechazada. El ciudadano conserva su turno ${res.codigo_conservado} en la cola general.`,
+                    'info'
+                );
+                await cargarTodo();
+                return;
+            }
+
             const ahora = new Date().toISOString();
 
             const { error: errSol } = await FC.client
@@ -879,7 +978,7 @@
 
             await registrarAccion(
                 'RECHAZAR_PREFERENCIAL',
-                `Solicitud rechazada (${turnoAct ? turnoAct.codigo : turnoId}): ${motivo}`,
+                `Solicitud rechazada (${turnoAct ? turnoAct.codigo : turnoId}, origen: ${origen}): ${motivo}`,
                 turnoId
             );
 
@@ -952,12 +1051,13 @@
             const accion = btn.getAttribute('data-accion');
             const solId = btn.getAttribute('data-sol-id');
             const turnoId = btn.getAttribute('data-turno-id');
+            const esPresencial = btn.getAttribute('data-presencial') === 'true';
 
             if (accion === 'aprobar-sol') {
                 btn.disabled = true;
-                aprobarSolicitud(solId, turnoId);
+                aprobarSolicitud(solId, turnoId, esPresencial);
             } else if (accion === 'rechazar-sol') {
-                abrirModalRechazo(solId, turnoId);
+                abrirModalRechazo(solId, turnoId, esPresencial);
             }
         });
 
