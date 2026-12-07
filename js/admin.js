@@ -1,16 +1,27 @@
 /**
  * js/admin.js
- * Lógica completa del Panel de Administrador de Fila Cero:
- * - Protección por Supabase Auth + verificación en admin_profiles
- * - Colas preferencial y general en tiempo real
- * - Llamado inteligente de turnos y asignación de módulos
- * - Revisión de solicitudes preferenciales: con documento (OCR+IA) y verificación presencial (sin IA)
- * - Estadísticas del día con gráficos Chart.js y registro de acciones (auditoría)
+ * Panel de Administrador de Fila Cero (colas, módulos, OCR/IA/presencial,
+ * estadísticas Chart.js, buzón ciudadano «Tu opinión cuenta» y auditoría).
  */
 (function (global) {
     'use strict';
 
     const FC = global.FilaCeroSupabase;
+
+    const CATEGORIAS_SUG = {
+        mas_cupos: 'Habilitar más cupos',
+        ampliar_horarios: 'Ampliar horarios de atención',
+        mas_modulos: 'Incrementar módulos disponibles',
+        mejora_atencion: 'Mejora en la atención',
+        otra: 'Otra sugerencia'
+    };
+
+    const ESTADOS_SUG = {
+        recibido: { texto: 'Recibido', clase: 'state-badge' },
+        en_revision: { texto: 'En revisión', clase: 'state-badge state-badge--pendiente' },
+        atendido: { texto: 'Atendido', clase: 'state-badge state-badge--llamando' },
+        no_procede: { texto: 'No procede', clase: 'state-badge state-badge--rechazado' }
+    };
 
     const state = {
         adminUser: null,
@@ -18,12 +29,14 @@
         config: null,
         turnosHoy: [],
         solicitudesPendientes: [],
+        sugerencias: [],
         accionesRecientes: [],
         signedUrlsCache: new Map(),
         solicitudRechazoEnCurso: null,
         canalRealtime: null,
         chartColas: null,
-        chartEstados: null
+        chartEstados: null,
+        chartSugerencias: null
     };
 
     const dom = {};
@@ -39,7 +52,11 @@
             'estado-cola-pref', 'count-cola-pref', 'lista-cola-pref',
             'estado-cola-gen', 'count-cola-gen', 'lista-cola-gen',
             'kpi-atendidos', 'kpi-espera', 'kpi-porcentaje-pref', 'kpi-tiempo-promedio',
-            'chart-colas', 'chart-estados', 'tabla-acciones-body',
+            'chart-colas', 'chart-estados',
+            'badge-sugerencias-count', 'resumen-sugerencias-servicios',
+            'filtro-sug-servicio', 'filtro-sug-estado',
+            'chart-sugerencias', 'lista-sugerencias-admin',
+            'tabla-acciones-body',
             'modal-rechazar', 'input-motivo-rechazo', 'btn-cancelar-rechazo', 'btn-confirmar-rechazo',
             'modal-visor-img', 'visor-img-grande', 'btn-cerrar-visor-img'
         ];
@@ -60,6 +77,16 @@
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit'
+        });
+    }
+
+    function formatearFechaCorta(iso) {
+        if (!iso) return '--';
+        return new Date(iso).toLocaleString('es-PE', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
         });
     }
 
@@ -143,7 +170,7 @@
         try {
             const desde = inicioDelDiaISO();
 
-            const [config, turnosRes, solicitudesRes, accionesRes] = await Promise.all([
+            const [config, turnosRes, solicitudesRes, accionesRes, sugerenciasRes] = await Promise.all([
                 FC.obtenerConfiguracion(),
                 FC.client
                     .from('turnos')
@@ -186,7 +213,12 @@
                     .from('registro_acciones')
                     .select('*')
                     .order('creado_en', { ascending: false })
-                    .limit(30)
+                    .limit(30),
+                FC.client
+                    .from('sugerencias_ciudadanas')
+                    .select('*')
+                    .order('creado_en', { ascending: false })
+                    .limit(100)
             ]);
 
             if (turnosRes.error) throw turnosRes.error;
@@ -197,6 +229,7 @@
             state.turnosHoy = turnosRes.data || [];
             state.solicitudesPendientes = solicitudesRes.data || [];
             state.accionesRecientes = accionesRes.data || [];
+            state.sugerencias = sugerenciasRes.error ? [] : (sugerenciasRes.data || []);
 
             await prepararUrlsFirmadas(state.solicitudesPendientes);
             renderizarTodo();
@@ -230,6 +263,7 @@
         renderizarSolicitudes();
         renderizarColas();
         renderizarEstadisticas();
+        renderizarSugerenciasAdmin();
         renderizarAuditoria();
     }
 
@@ -360,6 +394,10 @@
                 );
 
                 if (esPresencial) {
+                    const etiquetaPresencial = sol.origen_solicitud === 'voz'
+                        ? 'VERIFICACIÓN PRESENCIAL · SIN IA · POR VOZ'
+                        : 'VERIFICACIÓN PRESENCIAL · SIN IA';
+
                     return `
                         <article class="request-card">
                             <div class="request-card__media">
@@ -382,7 +420,7 @@
                                         <div class="section-meta">Solicitado a las ${formatearHora(sol.creado_en)} · Origen: ${FC.escaparHTML(origenTxt)}</div>
                                     </div>
                                     <div class="request-card__badges">
-                                        ${sol.origen_solicitud === 'voz' ? '<span class="rec-badge rec-badge--presencial">VERIFICACIÓN PRESENCIAL · SIN IA · POR VOZ</span>' : '<span class="rec-badge rec-badge--presencial">VERIFICACIÓN PRESENCIAL · SIN IA</span>'}
+                                        <span class="rec-badge rec-badge--presencial">${etiquetaPresencial}</span>
                                     </div>
                                 </div>
 
@@ -397,7 +435,7 @@
 
                                 <div class="ia-summary-box ia-summary-box--presencial">
                                     <strong>Sin recomendación de IA ni lectura OCR:</strong>
-                                    <p>No hay análisis de IA porque la verificación es presencial en ventanilla. Si apruebas, el turno pasa a la cola preferencial; si rechazas, conserva su turno provisional en la cola general.</p>
+                                    <p>No hay análisis de IA porque la verificación es presencial en ventanilla. Si apruebas, pasa a la cola preferencial; si rechazas, conserva su turno provisional en la cola general.</p>
                                 </div>
 
                                 <div class="request-card__actions">
@@ -604,9 +642,7 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: {
-                        legend: { position: 'bottom' }
-                    }
+                    plugins: { legend: { position: 'bottom' } }
                 }
             });
         }
@@ -638,17 +674,191 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false }
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: { precision: 0 }
-                        }
-                    }
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
                 }
             });
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Buzón ciudadano «Tu opinión cuenta» (conteo por servicio + Chart + gestión)
+    // ------------------------------------------------------------------------
+
+    function renderizarSugerenciasAdmin() {
+        if (!dom['lista-sugerencias-admin']) return;
+
+        const todas = state.sugerencias || [];
+        if (dom['badge-sugerencias-count']) {
+            dom['badge-sugerencias-count'].textContent = String(todas.length);
+        }
+
+        // Conteo por servicio ordenado de mayor a menor frecuencia
+        const conteoMap = new Map();
+        todas.forEach((s) => {
+            conteoMap.set(s.servicio, (conteoMap.get(s.servicio) || 0) + 1);
+        });
+        const ranking = Array.from(conteoMap.entries()).sort((a, b) => b[1] - a[1]);
+
+        if (dom['resumen-sugerencias-servicios']) {
+            if (ranking.length === 0) {
+                dom['resumen-sugerencias-servicios'].innerHTML =
+                    '<span class="section-meta">Sin solicitudes ciudadanas registradas todavía.</span>';
+            } else {
+                dom['resumen-sugerencias-servicios'].innerHTML = ranking
+                    .map(([srv, cant], idx) => `
+                        <span class="sug-demand-pill ${idx === 0 ? 'sug-demand-pill--top' : ''}">
+                            <span>${idx === 0 ? '🔥 Más solicitado: ' : ''}${FC.escaparHTML(srv)}</span>
+                            <strong>(${cant})</strong>
+                        </span>
+                    `)
+                    .join('');
+            }
+        }
+
+        // Poblar select de filtro por servicio conservando la selección actual
+        if (dom['filtro-sug-servicio']) {
+            const valorActual = dom['filtro-sug-servicio'].value;
+            const serviciosUnicos = ranking.map(([srv]) => srv);
+            dom['filtro-sug-servicio'].innerHTML = '<option value="">Todos los servicios</option>';
+            serviciosUnicos.forEach((srv) => {
+                const opt = document.createElement('option');
+                opt.value = srv;
+                opt.textContent = srv;
+                dom['filtro-sug-servicio'].appendChild(opt);
+            });
+            dom['filtro-sug-servicio'].value = serviciosUnicos.includes(valorActual) ? valorActual : '';
+        }
+
+        actualizarGraficoSugerencias(ranking);
+        pintarListaSugerenciasFiltrada();
+    }
+
+    function actualizarGraficoSugerencias(ranking) {
+        if (!global.Chart || !dom['chart-sugerencias']) return;
+
+        const labels = ranking.map(([srv]) => srv.length > 26 ? `${srv.slice(0, 24)}…` : srv);
+        const valores = ranking.map(([, cant]) => cant);
+
+        if (state.chartSugerencias) {
+            state.chartSugerencias.data.labels = labels;
+            state.chartSugerencias.data.datasets[0].data = valores;
+            state.chartSugerencias.update();
+        } else {
+            state.chartSugerencias = new global.Chart(dom['chart-sugerencias'], {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Solicitudes',
+                            data: valores,
+                            backgroundColor: '#1E5BD8',
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+        }
+    }
+
+    function pintarListaSugerenciasFiltrada() {
+        if (!dom['lista-sugerencias-admin']) return;
+
+        const filtroSrv = dom['filtro-sug-servicio'] ? dom['filtro-sug-servicio'].value : '';
+        const filtroEst = dom['filtro-sug-estado'] ? dom['filtro-sug-estado'].value : '';
+
+        const filtradas = (state.sugerencias || []).filter((s) => {
+            if (filtroSrv && s.servicio !== filtroSrv) return false;
+            if (filtroEst && s.estado !== filtroEst) return false;
+            return true;
+        });
+
+        if (filtradas.length === 0) {
+            dom['lista-sugerencias-admin'].innerHTML =
+                '<div class="empty-state">No hay sugerencias que coincidan con el filtro seleccionado.</div>';
+            return;
+        }
+
+        dom['lista-sugerencias-admin'].innerHTML = filtradas
+            .map((s) => {
+                const estInfo = ESTADOS_SUG[s.estado] || { texto: s.estado, clase: 'state-badge' };
+                const catTxt = CATEGORIAS_SUG[s.categoria] || s.categoria;
+
+                return `
+                    <article class="sug-admin-card" data-sug-id="${s.id}">
+                        <div class="sug-admin-card__head">
+                            <div>
+                                <span class="sug-admin-card__code">${FC.escaparHTML(s.codigo)}</span>
+                                <span class="section-meta"> · ${FC.escaparHTML(s.servicio)} · ${FC.escaparHTML(catTxt)} · ${formatearFechaCorta(s.creado_en)}</span>
+                            </div>
+                            <span class="${estInfo.clase}">${FC.escaparHTML(estInfo.texto)}</span>
+                        </div>
+                        <p class="sug-admin-card__msg">${FC.escaparHTML(s.mensaje)}</p>
+                        <div class="sug-admin-card__controls">
+                            <select class="form-control sug-estado-select" aria-label="Estado de ${FC.escaparHTML(s.codigo)}">
+                                <option value="recibido" ${s.estado === 'recibido' ? 'selected' : ''}>Recibido</option>
+                                <option value="en_revision" ${s.estado === 'en_revision' ? 'selected' : ''}>En revisión</option>
+                                <option value="atendido" ${s.estado === 'atendido' ? 'selected' : ''}>Atendido</option>
+                                <option value="no_procede" ${s.estado === 'no_procede' ? 'selected' : ''}>No procede</option>
+                            </select>
+                            <input
+                                type="text"
+                                class="form-control sug-respuesta-input"
+                                placeholder="Nota o respuesta opcional para el ciudadano..."
+                                maxlength="300"
+                                value="${FC.escaparHTML(s.respuesta_admin || '')}"
+                            >
+                            <button type="button" class="btn btn--sm btn--primary" data-accion="guardar-sugerencia" data-sug-id="${s.id}" data-sug-codigo="${FC.escaparHTML(s.codigo)}">
+                                Guardar estado
+                            </button>
+                        </div>
+                    </article>
+                `;
+            })
+            .join('');
+    }
+
+    async function actualizarEstadoSugerencia(sugId, codigoSug, cardEl) {
+        const selectEl = cardEl.querySelector('.sug-estado-select');
+        const inputResp = cardEl.querySelector('.sug-respuesta-input');
+        const btn = cardEl.querySelector('button[data-accion="guardar-sugerencia"]');
+
+        const nuevoEstado = selectEl ? selectEl.value : 'recibido';
+        const respuesta = inputResp ? inputResp.value.trim() : '';
+
+        if (btn) btn.disabled = true;
+        try {
+            const { error } = await FC.client
+                .from('sugerencias_ciudadanas')
+                .update({
+                    estado: nuevoEstado,
+                    respuesta_admin: respuesta || null,
+                    revisado_por: state.adminUser.id,
+                    actualizado_en: new Date().toISOString()
+                })
+                .eq('id', sugId);
+
+            if (error) throw error;
+
+            await registrarAccion(
+                'ACTUALIZAR_SUGERENCIA',
+                `Sugerencia ${codigoSug} marcada como "${nuevoEstado}"`
+            );
+
+            mostrarAlerta(`Sugerencia ${codigoSug} actualizada a "${(ESTADOS_SUG[nuevoEstado] && ESTADOS_SUG[nuevoEstado].texto) || nuevoEstado}".`, 'success');
+            await cargarTodo();
+        } catch (err) {
+            mostrarAlerta(FC.traducirError(err), 'danger');
+        } finally {
+            if (btn) btn.disabled = false;
         }
     }
 
@@ -675,7 +885,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Acciones operativas del administrador
+    // Acciones operativas de colas, módulos y solicitudes preferenciales
     // ------------------------------------------------------------------------
 
     async function llamarSiguienteTurno(moduloForzado = null) {
@@ -992,10 +1202,6 @@
         }
     }
 
-    // ------------------------------------------------------------------------
-    // Realtime y eventos
-    // ------------------------------------------------------------------------
-
     function suscribirRealtimeAdmin() {
         if (state.canalRealtime) {
             FC.client.removeChannel(state.canalRealtime);
@@ -1005,6 +1211,7 @@
             .channel('admin-panel-realtime')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'turnos' }, () => cargarTodo())
             .on('postgres_changes', { event: '*', schema: 'public', table: 'solicitudes_preferenciales' }, () => cargarTodo())
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'sugerencias_ciudadanas' }, () => cargarTodo())
             .on('postgres_changes', { event: '*', schema: 'public', table: 'configuracion_institucion' }, () => cargarTodo())
             .on('postgres_changes', { event: '*', schema: 'public', table: 'registro_acciones' }, () => cargarTodo())
             .subscribe();
@@ -1060,6 +1267,25 @@
                 abrirModalRechazo(solId, turnoId, esPresencial);
             }
         });
+
+        if (dom['filtro-sug-servicio']) {
+            dom['filtro-sug-servicio'].addEventListener('change', pintarListaSugerenciasFiltrada);
+        }
+        if (dom['filtro-sug-estado']) {
+            dom['filtro-sug-estado'].addEventListener('change', pintarListaSugerenciasFiltrada);
+        }
+        if (dom['lista-sugerencias-admin']) {
+            dom['lista-sugerencias-admin'].addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-accion="guardar-sugerencia"]');
+                if (!btn) return;
+                const sugId = btn.getAttribute('data-sug-id');
+                const sugCodigo = btn.getAttribute('data-sug-codigo');
+                const cardEl = btn.closest('.sug-admin-card');
+                if (sugId && cardEl) {
+                    actualizarEstadoSugerencia(sugId, sugCodigo, cardEl);
+                }
+            });
+        }
 
         dom['btn-cancelar-rechazo'].addEventListener('click', cerrarModalRechazo);
         dom['btn-confirmar-rechazo'].addEventListener('click', confirmarRechazoSolicitud);

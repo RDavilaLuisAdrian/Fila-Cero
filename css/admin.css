@@ -921,4 +921,111 @@
     border-left-color: var(--color-preferential);
     color: var(--color-primary-dark);
 }
+
+/* Buzón ciudadano «Tu opinión cuenta» en Panel Admin */
+.sug-admin-top {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.sug-demand-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+}
+
+.sug-demand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--color-primary-soft);
+    border: 1px solid var(--color-border-strong);
+    color: var(--color-primary-dark);
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.sug-demand-pill--top {
+    background: var(--gradient-brand);
+    color: var(--color-surface);
+    border-color: transparent;
+}
+
+.sug-filters {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+}
+
+.sug-filters .form-group {
+    margin-bottom: 0;
+}
+
+.sug-admin-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+}
+
+.sug-admin-card {
+    background: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+    border-left: 5px solid var(--color-primary);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.sug-admin-card__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+}
+
+.sug-admin-card__code {
+    font-family: var(--font-display);
+    font-weight: 700;
+    color: var(--color-primary);
+    font-size: 1.08rem;
+}
+
+.sug-admin-card__msg {
+    margin: 0;
+    padding: var(--space-3);
+    background: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 0.92rem;
+}
+
+.sug-admin-card__controls {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+@media (min-width: 780px) {
+    .sug-admin-top {
+        grid-template-columns: 1.15fr 0.85fr;
+    }
+
+    .sug-filters {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .sug-admin-card__controls {
+        grid-template-columns: 190px 1fr auto;
+    }
+}
 }

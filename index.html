@@ -161,7 +161,7 @@
 
         <!-- PASO 1 -->
         <section id="paso-1" class="view-section bento-shell" aria-labelledby="titulo-bienvenida">
-            <div class="bento-grid">
+            <div class="bento-grid">   
                 <div class="bento-tile bento-hero">
                     <div>
                         <div class="editorial-meta">
@@ -314,6 +314,24 @@
                     <p class="bento-feature__text">
                         Para adultos mayores, mujeres embarazadas, personas con discapacidad o discapacidad visual: cada condición tiene su proceso claro y respetuoso.
                     </p>
+                </article>
+                <!-- Bento 8: Buzón ciudadano «Tu opinión cuenta» -->
+                <article class="bento-tile bento-feature bento-feature--opinion">
+                    <div class="opinion-banner">
+                        <div>
+                            <span class="editorial-kicker">Participación ciudadana</span>
+                            <h2 class="bento-feature__title">Tu opinión cuenta</h2>
+                            <p class="bento-feature__text">
+                                ¿Necesitas más cupos en un servicio, ampliar horarios o más módulos? Envía tu sugerencia o consulta el estado de tu solicitud.
+                            </p>
+                        </div>
+                        <div class="opinion-banner__actions">
+                            <button type="button" id="btn-abrir-sugerencias" class="btn btn--secondary">
+                                <span>💬 Enviar o consultar opinión</span>
+                                <span id="sug-badge-notif" class="sug-badge-notif hidden" aria-label="Nueva actualización">Nueva</span>
+                            </button>
+                        </div>
+                    </div>
                 </article>
             </div>
         </section>
@@ -620,6 +638,8 @@
             <a href="pantalla.html">Pantalla pública</a>
             <span aria-hidden="true">·</span>
             <a href="login.html">Acceso personal</a>
+            <span aria-hidden="true">·</span>
+            <a href="#modal-sugerencias" id="link-abrir-sugerencias">Tu opinión cuenta</a>
         </nav>
     </footer>
 
@@ -631,6 +651,95 @@
             <div class="form-actions">
                 <button type="button" id="btn-cerrar-modal-cancelar" class="btn btn--ghost">Mantener turno</button>
                 <button type="button" id="btn-confirmar-cancelar" class="btn btn--danger">Sí, cancelar turno</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal «Tu opinión cuenta»: envío y consulta de sugerencias -->
+    <div id="modal-sugerencias" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-sug-titulo">
+        <div class="modal__backdrop"></div>
+        <div class="modal__content card sug-modal-card">
+            <div class="sug-modal-head">
+                <div>
+                    <span class="editorial-kicker">Buzón ciudadano</span>
+                    <h3 id="modal-sug-titulo" class="card__title">Tu opinión cuenta</h3>
+                </div>
+                <button type="button" id="btn-cerrar-modal-sug" class="btn btn--sm btn--ghost" aria-label="Cerrar buzón">✕</button>
+            </div>
+
+            <div class="sug-tabs" role="tablist" aria-label="Opciones de sugerencias">
+                <button type="button" id="tab-sug-enviar" class="sug-tab is-active" role="tab" aria-selected="true" aria-controls="panel-sug-enviar">
+                    Enviar sugerencia
+                </button>
+                <button type="button" id="tab-sug-estado" class="sug-tab" role="tab" aria-selected="false" aria-controls="panel-sug-estado">
+                    Consultar estado
+                </button>
+            </div>
+
+            <div id="sug-alerta" class="alert hidden" role="status" aria-live="polite"></div>
+            <div id="sug-notif-actualizacion" class="alert alert--info hidden" role="status" aria-live="polite"></div>
+
+            <!-- Pestaña 1: Enviar sugerencia -->
+            <div id="panel-sug-enviar" role="tabpanel" aria-labelledby="tab-sug-enviar">
+                <form id="form-sugerencia" novalidate>
+                    <div class="form-group">
+                        <label for="sug-servicio" class="form-label">Servicio relacionado <span class="required">*</span></label>
+                        <select id="sug-servicio" class="form-control" required>
+                            <option value="">Cargando servicios...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="sug-categoria" class="form-label">Tipo de solicitud <span class="required">*</span></label>
+                        <select id="sug-categoria" class="form-control" required>
+                            <option value="">Selecciona una opción...</option>
+                            <option value="mas_cupos">Habilitar más cupos de atención</option>
+                            <option value="ampliar_horarios">Ampliar horarios de atención</option>
+                            <option value="mas_modulos">Incrementar módulos disponibles</option>
+                            <option value="mejora_atencion">Mejora en la atención</option>
+                            <option value="otra">Otra sugerencia</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="sug-mensaje" class="form-label">Tu mensaje o solicitud <span class="required">*</span></label>
+                        <textarea
+                            id="sug-mensaje"
+                            class="form-control"
+                            rows="3"
+                            minlength="5"
+                            maxlength="500"
+                            placeholder="Ej. Por favor habilitar más cupos para Medicina General en las mañanas."
+                            required
+                        ></textarea>
+                        <div class="sug-counter-row">
+                            <span class="form-hint">Se genera un código para consultar su estado.</span>
+                            <span id="sug-contador" class="form-hint">0/500</span>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="btn-enviar-sugerencia" class="btn btn--primary btn--full">
+                        Enviar opinión
+                    </button>
+                </form>
+            </div>
+
+            <!-- Pestaña 2: Consultar estado -->
+            <div id="panel-sug-estado" class="hidden" role="tabpanel" aria-labelledby="tab-sug-estado">
+                <form id="form-buscar-sugerencia" class="sug-search-row" novalidate>
+                    <label for="sug-buscar-codigo" class="sr-only">Código de sugerencia</label>
+                    <input
+                        type="text"
+                        id="sug-buscar-codigo"
+                        class="form-control"
+                        placeholder="Ej. SUG-001"
+                        maxlength="16"
+                    >
+                    <button type="submit" class="btn btn--primary">Consultar</button>
+                </form>
+                <div id="sug-resultado-box">
+                    <div class="empty-state">Ingresa tu código (ej. SUG-001) para ver si tu solicitud fue revisada o atendida.</div>
+                </div>
             </div>
         </div>
     </div>
@@ -855,5 +964,6 @@
     <script src="js/ocr.js"></script>
     <script src="js/cliente.js"></script>
     <script src="js/faq.js"></script>
+    <script src="js/sugerencias.js"></script>
 </body>
 </html>

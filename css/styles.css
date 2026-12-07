@@ -1667,4 +1667,152 @@ body {
     object-fit: cover;
     box-shadow: var(--shadow-sm);
 }    
+
+/* ============================================================================
+   Buzón ciudadano «Tu opinión cuenta»
+   ============================================================================ */
+.bento-feature--opinion {
+    background: linear-gradient(155deg, #FFFFFF 0%, #EBF4FF 100%);
+    border-color: var(--color-border-strong);
+}
+
+.opinion-banner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    justify-content: space-between;
+}
+
+.opinion-banner__actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.sug-badge-notif {
+    background: var(--color-success-dark);
+    color: var(--color-surface);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+}
+
+.sug-modal-card {
+    max-width: 560px;
+    max-height: min(88vh, 720px);
+    overflow-y: auto;
+}
+
+.sug-modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.sug-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    background: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 4px;
+    margin-bottom: var(--space-4);
+}
+
+.sug-tab {
+    min-height: 44px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.sug-tab.is-active {
+    background: var(--color-primary);
+    color: var(--color-surface);
+}
+
+.sug-counter-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.sug-search-row {
+    display: flex;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+}
+
+.sug-search-row .form-control {
+    flex: 1;
+}
+
+.sug-status-card {
+    background: var(--color-surface-muted);
+    border: 1.5px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.sug-status-card__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.sug-status-card__code {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    color: var(--color-primary);
+}
+
+.sug-status-card__meta,
+.sug-status-card__msg,
+.sug-status-card__date {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.sug-status-card__date {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+}
+
+.sug-reply {
+    background: var(--color-surface);
+    border-left: 4px solid var(--color-success);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-xs);
+    font-size: 0.88rem;
+}
+
+.sug-reply p {
+    margin: 4px 0 0;
+}
+
+@media (min-width: 860px) {
+    .bento-feature--opinion {
+        grid-column: span 12;
+    }
+
+    .opinion-banner {
+        flex-direction: row;
+        align-items: center;
+    }
+}
 }

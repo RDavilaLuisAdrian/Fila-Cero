@@ -213,6 +213,57 @@
             </section>
 
             <!-- =============================================================
+                 BUZÓN CIUDADANO: TU OPINIÓN CUENTA (SOLICITUDES POR SERVICIO)
+                 ============================================================= -->
+            <section class="admin-section" aria-labelledby="titulo-sugerencias">
+                <div class="section-heading">
+                    <h2 id="titulo-sugerencias" class="admin-section-title">
+                        Buzón ciudadano · Tu opinión cuenta
+                        <span id="badge-sugerencias-count" class="count-badge">0</span>
+                    </h2>
+                    <span class="section-meta">Análisis de solicitudes más frecuentes por servicio</span>
+                </div>
+
+                <div class="sug-admin-top">
+                    <div class="card">
+                        <h3 class="chart-card__title">Demanda por servicio (conteo de mensajes)</h3>
+                        <div id="resumen-sugerencias-servicios" class="sug-demand-list">
+                            <span class="section-meta">Sin solicitudes registradas aún.</span>
+                        </div>
+                        <div class="sug-filters">
+                            <div class="form-group">
+                                <label for="filtro-sug-servicio" class="form-label">Filtrar por servicio</label>
+                                <select id="filtro-sug-servicio" class="form-control">
+                                    <option value="">Todos los servicios</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="filtro-sug-estado" class="form-label">Filtrar por estado</label>
+                                <select id="filtro-sug-estado" class="form-control">
+                                    <option value="">Todos los estados</option>
+                                    <option value="recibido">Recibido</option>
+                                    <option value="en_revision">En revisión</option>
+                                    <option value="atendido">Atendido</option>
+                                    <option value="no_procede">No procede</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card chart-card">
+                        <h3 class="chart-card__title">Frecuencia de solicitudes por servicio</h3>
+                        <div class="chart-wrap">
+                            <canvas id="chart-sugerencias"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="lista-sugerencias-admin" class="sug-admin-list">
+                    <div class="empty-state">No hay sugerencias ciudadanas todavía.</div>
+                </div>
+            </section>
+
+            <!-- =============================================================
                  REGISTRO DE ACCIONES (AUDITORÍA CON CABECERA FIJA)
                  ============================================================= -->
             <section class="admin-section" aria-labelledby="titulo-auditoria">
