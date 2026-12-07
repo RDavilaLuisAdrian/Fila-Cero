@@ -1,11 +1,10 @@
 /**
  * js/faq.js
- * Filito: Mascota oficial, asistente FAQ y Modo de Voz completo de Fila Cero.
- * - Activación por pulsación larga (2s touch/mouse) en pantalla de inicio con anillo y vibración, o botón visible
+ * Filito: Mascota oficial, asistente FAQ (escrito + voz IA) y Modo de Voz completo de Fila Cero.
+ * - Activación del modo de voz por pulsación larga (2s touch/mouse) o botón superior
  * - Conversación determinista (sin Gemini) para sacar un turno completo hablando, reutilizando cliente.js
  * - Avisos por voz en tiempo real (≤ 2 turnos, llamado a módulo y aprobación/rechazo preferencial)
- * - Subtítulos en pantalla, estados (escuchando/hablando/pensando) y relleno visual del formulario
- * - Chat FAQ escrito y por micrófono con Edge Function 'asistente-faq'
+ * - Chat FAQ con IA (escrito, micrófono y lectura en voz alta independiente dentro de la ventana)
  */
 (function (global) {
     'use strict';
@@ -20,16 +19,17 @@
         global.SpeechRecognition || global.webkitSpeechRecognition || null;
 
     const state = {
-        // Chat FAQ
+        // Chat FAQ con IA
         abierto: false,
         enviando: false,
+        chatVozActiva: false,
         escuchandoChat: false,
         reconocedorChat: null,
         historial: [],
 
-        // Modo de Voz completo (turno manos libres)
+        // Modo de Voz completo (registro de turno manos libres)
         modoVozActivo: false,
-        pasoConversacion: 'inactivo', // saludo | nombres | apellidos | celular | servicio | cola | condicion | resumen | creando | seguimiento
+        pasoConversacion: 'inactivo',
         corregirUnDato: false,
         intentosSilencio: 0,
         hablandoAhora: false,
@@ -54,7 +54,6 @@
 
         // Control de avisos Realtime sin duplicados
         ultimoCodigoAnunciado: null,
-        ultimoEstadoAnunciado: null,
         avisoProximidadEmitidoPara: null,
         ultimoModuloLlamadoPara: null,
         ultimoEstadoSolAnunciado: null,
@@ -65,21 +64,18 @@
 
     function cacheDOM() {
         [
-            // Chat FAQ
             'btn-faq-toggle', 'faq-panel', 'btn-faq-min', 'btn-faq-cerrar',
             'faq-messages', 'faq-suggestions', 'faq-form',
             'faq-input', 'faq-submit', 'faq-counter',
             'btn-faq-voz-respuesta', 'faq-voz-label', 'btn-faq-mic',
             'faq-stage-mascot',
 
-            // Modo de voz, HUD y anillo 2s
             'btn-activar-voz-accesible', 'btn-salir-voz-barra', 'voz-accesible-estado',
             'filito-voz-hud', 'filito-voz-estado-chip', 'filito-voz-estado-texto',
             'btn-voz-reintentar-mic', 'btn-salir-voz-hud',
             'filito-voz-subtitulo-bot', 'filito-voz-subtitulo-user',
             'filito-hold-ring',
 
-            // Elementos reales de index.html / cliente.js
             'paso-1', 'paso-2', 'paso-3', 'paso-4',
             'institucion-nombre', 'info-modulos', 'info-tiempo-prom',
             'info-total-espera', 'aviso-colas-pausadas', 'alerta-global',
@@ -159,17 +155,21 @@
         if (dom['filito-voz-hud']) {
             dom['filito-voz-hud'].classList.toggle('hidden', !activo);
         }
-        if (dom['btn-faq-voz-respuesta']) {
-            dom['btn-faq-voz-respuesta'].classList.toggle('is-active', activo);
-            dom['btn-faq-voz-respuesta'].setAttribute('aria-pressed', activo ? 'true' : 'false');
-        }
-        if (dom['faq-voz-label']) {
-            dom['faq-voz-label'].textContent = activo ? 'Asistencia por Voz Activa' : 'Asistencia por Voz';
-        }
         if (dom['voz-accesible-estado']) {
             dom['voz-accesible-estado'].textContent = activo
                 ? 'Modo de voz activo. Sigue las preguntas de Filito o di "cancelar" para salir.'
                 : 'Mantén presionada la pantalla 2 segundos o pulsa el botón para sacar tu turno hablando.';
+        }
+
+        // Control independiente de voz para las respuestas de IA en el chat de Filito
+        if (dom['btn-faq-voz-respuesta']) {
+            dom['btn-faq-voz-respuesta'].classList.toggle('is-active', state.chatVozActiva);
+            dom['btn-faq-voz-respuesta'].setAttribute('aria-pressed', state.chatVozActiva ? 'true' : 'false');
+        }
+        if (dom['faq-voz-label']) {
+            dom['faq-voz-label'].textContent = state.chatVozActiva
+                ? 'Voz en chat: Activa'
+                : 'Escuchar respuestas';
         }
     }
 
@@ -205,10 +205,14 @@
             return;
         }
 
-        // Nunca abrir el micrófono mientras Filito habla
+        // Nunca mantener ningún micrófono abierto mientras Filito habla
         detenerEscuchaModoVoz();
-        setSubtituloBot(texto);
-        actualizarEstadoHUD('hablando');
+        detenerMicrofonoChat();
+
+        if (state.modoVozActivo) {
+            setSubtituloBot(texto);
+            actualizarEstadoHUD('hablando');
+        }
 
         if (!global.speechSynthesis) {
             if (typeof onFin === 'function') onFin();
@@ -234,7 +238,6 @@
                         actualizarEstadoHUD('reposo');
                     }
                     if (typeof onFin === 'function') {
-                        // Pequeña pausa anti-eco antes de abrir el micrófono
                         global.setTimeout(onFin, 220);
                     }
                 };
@@ -323,7 +326,6 @@
                 continue;
             }
 
-            // Manejo de centenas + decenas + unidades habladas (ej. "novecientos ochenta y siete")
             if (mapaCompuestos[tok] !== undefined) {
                 let valor = parseInt(mapaCompuestos[tok], 10);
                 if (valor >= 100 && tokens[i + 1] && mapaCompuestos[tokens[i + 1]] !== undefined) {
@@ -345,7 +347,6 @@
                 continue;
             }
 
-            // Extraer dígitos pegados si el reconocimiento devolvió algo tipo "987,"
             const soloDig = tok.replace(/\D/g, '');
             if (soloDig) resultado += soloDig;
             i += 1;
@@ -388,7 +389,6 @@
             }
         }
 
-        // Coincidencia por palabras clave del servicio
         const palabrasFrase = norm.split(' ').filter((w) => w.length >= 3);
         let mejorServicio = null;
         let mejorPuntaje = 0;
@@ -680,7 +680,6 @@
     function procesarRespuestaConversacion(transcrito) {
         const norm = normalizarTexto(transcrito);
 
-        // Comandos globales en cualquier momento
         if (/\b(cancelar|salir del modo|detener|abortar)\b/.test(norm)) {
             hablar('Entendido. Saliste del modo de voz. Puedes usar el formulario normal cuando quieras.', () => {
                 salirDelModoVoz(false);
@@ -907,7 +906,6 @@
             state.pasoConversacion = 'seguimiento';
             setExpresionFilito('celebrate', 3800);
 
-            // Anunciar el resultado usando los datos reales ya pintados en #paso-4
             global.setTimeout(() => {
                 anunciarTurnoRecienCreado(turnoCreado);
             }, 450);
@@ -972,7 +970,6 @@
             new CustomEvent('filacero:modo-voz-cambio', { detail: { activo: true } })
         );
 
-        // Si ya tiene un turno abierto en Paso 4, pasa directo a seguimiento y lee el turno actual
         if (detectarPasoVisible() === 4) {
             state.pasoConversacion = 'seguimiento';
             anunciarEstadoTicketRealtime(true);
@@ -1050,7 +1047,6 @@
             }, HOLD_DURATION_MS);
         };
 
-        // Bloquear menú contextual de Android/iOS y selección al mantener presionado en Inicio
         zonaInicio.addEventListener('contextmenu', (e) => {
             if (state.holdEnCurso || (!state.modoVozActivo && detectarPasoVisible() === 1)) {
                 e.preventDefault();
@@ -1103,7 +1099,6 @@
         const codigo = dom['ticket-codigo'] ? dom['ticket-codigo'].textContent.trim() : '';
         if (!codigo || codigo === '--') return;
 
-        // Celebración visual de Filito cuando aparece un código
         if (state.ultimoCodigoAnunciado !== codigo) {
             state.ultimoCodigoAnunciado = codigo;
             setExpresionFilito('celebrate', 3400);
@@ -1123,7 +1118,6 @@
         const estadoLower = estado.toLowerCase();
         const codigoVoz = formatearDigitoADigito(codigo.replace('-', ' '));
 
-        // 1. Cuando lo llaman al módulo N
         if (estadoLower.includes('llamando')) {
             const numMod = extraerNumeroModulo(moduloTxt) || 'asignado';
             const clave = `${codigo}|${numMod}`;
@@ -1135,7 +1129,6 @@
             return;
         }
 
-        // 2. Cuando faltan 2 turnos o menos
         if (
             estadoLower.includes('espera') &&
             alertaBanner &&
@@ -1149,7 +1142,6 @@
             }
         }
 
-        // 3. Aprobación o rechazo de solicitud preferencial
         if (alertaGlobal && state.ultimoEstadoSolAnunciado !== alertaGlobal) {
             if (alertaGlobal.toLowerCase().includes('fue aprobada')) {
                 state.ultimoEstadoSolAnunciado = alertaGlobal;
@@ -1192,7 +1184,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Chat FAQ de Filito (escrito + micrófono, independiente de Gemini)
+    // Chat FAQ de Filito (escrito + micrófono + lectura en voz alta de la IA)
     // ------------------------------------------------------------------------
 
     function detenerMicrofonoChat() {
@@ -1222,6 +1214,12 @@
         if (state.escuchandoChat) {
             detenerMicrofonoChat();
             return;
+        }
+
+        // Si le hablan a Filito por micrófono en el chat, activa automáticamente la lectura de su respuesta
+        if (!state.chatVozActiva) {
+            state.chatVozActiva = true;
+            actualizarControlesVozUI();
         }
 
         try {
@@ -1295,6 +1293,9 @@
             desplazarAlFinal();
         } else {
             detenerMicrofonoChat();
+            if (!state.modoVozActivo) {
+                detenerSintesisVoz();
+            }
         }
     }
 
@@ -1432,8 +1433,8 @@
             agregarBurbuja(respuesta, 'bot');
             setExpresionFilito('wave', 1500);
 
-            if (state.modoVozActivo && state.pasoConversacion === 'seguimiento') {
-                hablar(respuesta);
+            if (state.chatVozActiva || (state.modoVozActivo && state.pasoConversacion === 'seguimiento')) {
+                hablar(respuesta, null, true);
             }
 
             state.historial.push({ role: 'user', text: texto });
@@ -1444,10 +1445,12 @@
         } catch (_err) {
             burbujaEscribiendo.remove();
             setExpresionFilito(null);
-            agregarBurbuja(
-                'Disculpa, en este momento no puedo conectarme al servidor de ayuda. Puedes continuar sacando tu turno normalmente.',
-                'error'
-            );
+            const fallback =
+                'Disculpa, en este momento no puedo conectarme al servidor de ayuda. Puedes continuar sacando tu turno normalmente.';
+            agregarBurbuja(fallback, 'error');
+            if (state.chatVozActiva) {
+                hablar(fallback, null, true);
+            }
         } finally {
             setCargandoChat(false);
             if (state.abierto) {
@@ -1488,13 +1491,16 @@
             });
         }
 
+        // El botón dentro de la ventana de Filito activa/desactiva que Filito hable sus respuestas de IA
         if (dom['btn-faq-voz-respuesta']) {
             dom['btn-faq-voz-respuesta'].addEventListener('click', () => {
-                if (state.modoVozActivo) {
-                    salirDelModoVoz(true);
+                state.chatVozActiva = !state.chatVozActiva;
+                actualizarControlesVozUI();
+                if (state.chatVozActiva) {
+                    setExpresionFilito('wave', 1500);
+                    hablar('Voz del chat activada. Leeré mis respuestas en voz alta.', null, true);
                 } else {
-                    abrirCerrarChat(false);
-                    iniciarModoVozCompleto();
+                    detenerSintesisVoz();
                 }
             });
         }
