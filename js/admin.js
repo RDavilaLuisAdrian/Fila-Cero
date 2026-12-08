@@ -1,7 +1,7 @@
 /**
  * js/admin.js
  * Panel de Administrador de Fila Cero: colas, módulos, OCR/IA/presencial,
- * estadísticas Chart.js, buzón ciudadano, cupos/citas y auditoría.
+ * estadísticas Chart.js, buzón ciudadano, cupos diarios y auditoría.
  */
 (function (global) {
     'use strict';
@@ -67,8 +67,9 @@
             'badge-sugerencias-count', 'resumen-sugerencias-servicios',
             'filtro-sug-servicio', 'filtro-sug-estado',
             'chart-sugerencias', 'lista-sugerencias-admin',
-            'badge-reservas-count', 'form-cupo-admin', 'cupo-servicio',
-            'cupo-fecha', 'cupo-totales', 'btn-guardar-cupo', 'lista-cupos-admin',
+            'badge-reservas-count', 'card-reservas-admin',
+            'form-cupo-admin', 'cupo-servicio', 'cupo-fecha', 'cupo-totales',
+            'btn-guardar-cupo', 'lista-cupos-admin',
             'filtro-res-servicio', 'filtro-res-fecha', 'filtro-res-estado',
             'lista-reservas-admin',
             'tabla-acciones-body',
@@ -78,6 +79,10 @@
         ids.forEach((id) => {
             dom[id] = document.getElementById(id);
         });
+    }
+
+    function esModoReservasActivo() {
+        return Boolean(FC && FC.FEATURES && FC.FEATURES.MODO_RESERVAS_CITAS);
     }
 
     function hoyFechaISO() {
@@ -203,6 +208,14 @@
         try {
             const desde = inicioDelDiaISO();
             const hoyISO = hoyFechaISO();
+            const reservasPromise = esModoReservasActivo()
+                ? FC.client
+                    .from('reservas_citas')
+                    .select('*')
+                    .order('fecha', { ascending: true })
+                    .order('creada_en', { ascending: false })
+                    .limit(150)
+                : Promise.resolve({ data: [], error: null });
 
             const [config, servicios, turnosRes, solicitudesRes, accionesRes, sugerenciasRes, cuposRes, reservasRes] = await Promise.all([
                 FC.obtenerConfiguracion(),
@@ -259,12 +272,7 @@
                     .select('*')
                     .gte('fecha', hoyISO)
                     .order('fecha', { ascending: true }),
-                FC.client
-                    .from('reservas_citas')
-                    .select('*')
-                    .order('fecha', { ascending: true })
-                    .order('creada_en', { ascending: false })
-                    .limit(150)
+                reservasPromise
             ]);
 
             if (turnosRes.error) throw turnosRes.error;
@@ -299,9 +307,7 @@
                     if (!error && data && data.signedUrl) {
                         state.signedUrlsCache.set(sol.documento_url, data.signedUrl);
                     }
-                } catch (_err) {
-                    // Ignorar
-                }
+                } catch (_err) { /* Ignorar */ }
             })
         );
     }
@@ -390,22 +396,14 @@
                         <p class="module-card__client">${FC.escaparHTML(turno.nombre)} ${FC.escaparHTML(turno.apellidos)} ${turno.con_cita ? '<span class="con-cita-badge">Con cita</span>' : ''}</p>
                         <p class="module-card__service">${FC.escaparHTML(turno.servicio)} · ${turno.cola === 'preferencial' ? 'Preferencial' : 'General'}</p>
                         <div class="module-card__actions">
-                            ${
-                                turno.estado === 'llamando'
-                                    ? `<button type="button" class="btn btn--sm btn--secondary" data-accion="atender" data-turno-id="${turno.id}">Iniciar atención</button>`
-                                    : ''
-                            }
-                            <button type="button" class="btn btn--sm btn--primary" data-accion="finalizar" data-turno-id="${turno.id}" data-modulo="${m}">
-                                ✓ Finalizar atención
-                            </button>
+                            ${turno.estado === 'llamando' ? `<button type="button" class="btn btn--sm btn--secondary" data-accion="atender" data-turno-id="${turno.id}">Iniciar atención</button>` : ''}
+                            <button type="button" class="btn btn--sm btn--primary" data-accion="finalizar" data-turno-id="${turno.id}" data-modulo="${m}">✓ Finalizar atención</button>
                         </div>
                     `
                             : `
                         <p class="module-card__empty">Módulo libre esperando el siguiente turno.</p>
                         <div class="module-card__actions">
-                            <button type="button" class="btn btn--sm btn--ghost" data-accion="llamar-aqui" data-modulo="${m}">
-                                Llamar aquí
-                            </button>
+                            <button type="button" class="btn btn--sm btn--ghost" data-accion="llamar-aqui" data-modulo="${m}">Llamar aquí</button>
                         </div>
                     `
                     }
@@ -435,9 +433,7 @@
                 const condInfo = FC.CONDICIONES_PREFERENCIALES[sol.condicion];
                 const condNombre = condInfo ? condInfo.etiqueta : sol.condicion;
                 const origenTxt = sol.origen_solicitud === 'voz' ? 'Asistencia por voz' : 'Formulario';
-                const esPresencial = Boolean(
-                    sol.verificacion_presencial || sol.estado === 'pendiente_verificacion_presencial'
-                );
+                const esPresencial = Boolean(sol.verificacion_presencial || sol.estado === 'pendiente_verificacion_presencial');
 
                 if (esPresencial) {
                     const etiquetaPresencial = sol.origen_solicitud === 'voz'
@@ -469,7 +465,6 @@
                                         <span class="rec-badge rec-badge--presencial">${etiquetaPresencial}</span>
                                     </div>
                                 </div>
-
                                 <div class="request-details">
                                     <div><strong>Ciudadano:</strong> ${FC.escaparHTML(t.nombre || '')} ${FC.escaparHTML(t.apellidos || '')}</div>
                                     <div><strong>Celular:</strong> ${FC.escaparHTML(t.celular || '')}</div>
@@ -478,12 +473,10 @@
                                     <div><strong>Origen:</strong> ${FC.escaparHTML(origenTxt)}</div>
                                     <div><strong>Verificación:</strong> Presencial en ventanilla</div>
                                 </div>
-
                                 <div class="ia-summary-box ia-summary-box--presencial">
                                     <strong>Sin recomendación de IA ni lectura OCR:</strong>
                                     <p>No hay análisis de IA porque la verificación es presencial en ventanilla. Si apruebas, pasa a la cola preferencial; si rechazas, conserva su turno provisional en la cola general.</p>
                                 </div>
-
                                 <div class="request-card__actions">
                                     <button type="button" class="btn btn--sm btn--primary" data-accion="aprobar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}" data-presencial="true">✓ Aprobar pase preferencial</button>
                                     <button type="button" class="btn btn--sm btn--danger-outline" data-accion="rechazar-sol" data-sol-id="${sol.id}" data-turno-id="${sol.turno_id}" data-presencial="true">✕ Rechazar</button>
@@ -495,7 +488,6 @@
 
                 const signedUrl = state.signedUrlsCache.get(sol.documento_url) || '';
                 const esPDF = (sol.documento_url || '').toLowerCase().endsWith('.pdf');
-
                 let mediaHtml = '<span class="section-meta">Cargando documento seguro...</span>';
                 if (signedUrl) {
                     mediaHtml = esPDF
@@ -642,10 +634,6 @@
         }
     }
 
-    // ------------------------------------------------------------------------
-    // Buzón ciudadano «Tu opinión cuenta»
-    // ------------------------------------------------------------------------
-
     function renderizarSugerenciasAdmin() {
         if (!dom['lista-sugerencias-admin']) return;
         const todas = state.sugerencias || [];
@@ -766,14 +754,13 @@
         }
     }
 
-    // ------------------------------------------------------------------------
-    // Cupos por servicio/fecha y reservas de citas
-    // ------------------------------------------------------------------------
-
     function renderizarCuposYCitasAdmin() {
         if (!dom['lista-cupos-admin']) return;
 
-        // Poblar selects de servicio para cupos y filtro de reservas
+        const modoReservas = esModoReservasActivo();
+        if (dom['card-reservas-admin']) dom['card-reservas-admin'].classList.toggle('hidden', !modoReservas);
+        if (dom['badge-reservas-count']) dom['badge-reservas-count'].classList.toggle('hidden', !modoReservas);
+
         if (dom['cupo-servicio'] && dom['cupo-servicio'].options.length <= 1 && state.servicios.length > 0) {
             dom['cupo-servicio'].innerHTML = '<option value="">Selecciona un servicio...</option>';
             state.servicios.forEach((s) => {
@@ -789,19 +776,6 @@
             if (!dom['cupo-fecha'].value) dom['cupo-fecha'].value = hoyFechaISO();
         }
 
-        if (dom['filtro-res-servicio']) {
-            const actual = dom['filtro-res-servicio'].value;
-            dom['filtro-res-servicio'].innerHTML = '<option value="">Todos los servicios</option>';
-            state.servicios.forEach((s) => {
-                const opt = document.createElement('option');
-                opt.value = s.nombre;
-                opt.textContent = s.nombre;
-                dom['filtro-res-servicio'].appendChild(opt);
-            });
-            dom['filtro-res-servicio'].value = actual;
-        }
-
-        // Lista de cupos con barra de progreso
         if (state.cupos.length === 0) {
             dom['lista-cupos-admin'].innerHTML = '<div class="empty-state">No hay cupos configurados desde hoy.</div>';
         } else {
@@ -818,16 +792,14 @@
                                     <strong>${FC.escaparHTML(c.servicio)}</strong>
                                     <div class="section-meta">${FC.escaparHTML(formatearFechaCalendario(c.fecha))}</div>
                                 </div>
-                                <button type="button" class="btn btn--sm btn--ghost" data-accion="editar-cupo" data-servicio="${FC.escaparHTML(c.servicio)}" data-fecha="${FC.escaparHTML(c.fecha)}" data-totales="${c.cupos_totales}">
-                                    Editar
-                                </button>
+                                <button type="button" class="btn btn--sm btn--ghost" data-accion="editar-cupo" data-servicio="${FC.escaparHTML(c.servicio)}" data-fecha="${FC.escaparHTML(c.fecha)}" data-totales="${c.cupos_totales}">Editar</button>
                             </div>
                             <div class="cupo-bar">
                                 <div class="cupo-bar__fill ${lleno ? 'cupo-bar__fill--full' : ''}" style="width: ${pct}%"></div>
                             </div>
                             <div class="section-meta">
                                 Totales: <strong>${c.cupos_totales}</strong> ·
-                                Reservados: <strong>${c.cupos_ocupados}</strong> ·
+                                Ocupados: <strong>${c.cupos_ocupados}</strong> ·
                                 Disponibles: <strong>${disp}</strong>
                             </div>
                         </div>
@@ -836,14 +808,26 @@
                 .join('');
         }
 
-        const activasCount = state.reservas.filter((r) => r.estado === 'reservada').length;
-        if (dom['badge-reservas-count']) dom['badge-reservas-count'].textContent = String(activasCount);
-
-        pintarListaReservasFiltrada();
+        if (modoReservas) {
+            if (dom['filtro-res-servicio']) {
+                const actual = dom['filtro-res-servicio'].value;
+                dom['filtro-res-servicio'].innerHTML = '<option value="">Todos los servicios</option>';
+                state.servicios.forEach((s) => {
+                    const opt = document.createElement('option');
+                    opt.value = s.nombre;
+                    opt.textContent = s.nombre;
+                    dom['filtro-res-servicio'].appendChild(opt);
+                });
+                dom['filtro-res-servicio'].value = actual;
+            }
+            const activasCount = state.reservas.filter((r) => r.estado === 'reservada').length;
+            if (dom['badge-reservas-count']) dom['badge-reservas-count'].textContent = String(activasCount);
+            pintarListaReservasFiltrada();
+        }
     }
 
     function pintarListaReservasFiltrada() {
-        if (!dom['lista-reservas-admin']) return;
+        if (!dom['lista-reservas-admin'] || !esModoReservasActivo()) return;
         const fSrv = dom['filtro-res-servicio'] ? dom['filtro-res-servicio'].value : '';
         const fFec = dom['filtro-res-fecha'] ? dom['filtro-res-fecha'].value : '';
         const fEst = dom['filtro-res-estado'] ? dom['filtro-res-estado'].value : '';
@@ -864,7 +848,6 @@
             .map((r) => {
                 const est = ESTADOS_RES[r.estado] || { texto: r.estado, clase: 'state-badge' };
                 const esActiva = r.estado === 'reservada';
-
                 return `
                     <article class="sug-admin-card">
                         <div class="sug-admin-card__head">
@@ -903,6 +886,13 @@
             return;
         }
 
+        // Validación en cliente también para evitar bajar totales por debajo de ocupados
+        const existente = state.cupos.find((c) => c.servicio === servicio && c.fecha === fecha);
+        if (existente && totales < existente.cupos_ocupados) {
+            mostrarAlerta(`No puedes bajar los cupos totales a ${totales} porque ya hay ${existente.cupos_ocupados} ocupado(s).`, 'warning');
+            return;
+        }
+
         dom['btn-guardar-cupo'].disabled = true;
         try {
             const { error } = await FC.client.rpc('admin_guardar_cupo', {
@@ -930,9 +920,8 @@
                 p_nuevo_estado: nuevoEstado
             });
             if (error) throw error;
-
             await registrarAccion('GESTIONAR_RESERVA', `Reserva ${codigo} marcada como "${nuevoEstado}"`);
-            mostrarAlerta(`Reserva ${codigo} actualizada a "${(ESTADOS_RES[nuevoEstado] && ESTADOS_RES[nuevoEstado].texto) || nuevoEstado}".`, 'info');
+            mostrarAlerta(`Reserva ${codigo} actualizada.`, 'info');
             await cargarTodo();
         } catch (err) {
             mostrarAlerta(FC.traducirError(err), 'danger');
@@ -957,10 +946,6 @@
             `)
             .join('');
     }
-
-    // ------------------------------------------------------------------------
-    // Acciones operativas de colas, módulos y solicitudes
-    // ------------------------------------------------------------------------
 
     async function llamarSiguienteTurno(moduloForzado = null) {
         if (!state.config) return;
@@ -1257,7 +1242,6 @@
             });
         }
 
-        // Eventos de cupos y reservas
         if (dom['form-cupo-admin']) dom['form-cupo-admin'].addEventListener('submit', manejarGuardarCupo);
         if (dom['lista-cupos-admin']) {
             dom['lista-cupos-admin'].addEventListener('click', (e) => {

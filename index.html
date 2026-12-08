@@ -324,6 +324,7 @@
                 </article>
 
                 <article class="bento-tile bento-feature bento-feature--pref">
+                    
                     <div>
                         <span class="editorial-kicker">Atención prioritaria</span>
                         <h2 class="bento-feature__title">Validación respetuosa y clara</h2>
@@ -331,6 +332,20 @@
                     <p class="bento-feature__text">
                         Para adultos mayores, mujeres embarazadas, personas con discapacidad o discapacidad visual: cada condición tiene su proceso claro y respetuoso.
                     </p>
+                </article>
+
+                <!-- Bento 7C: Cupos de atención en tiempo real (hoy y próximos días) -->
+                <article id="bento-cupos-atencion" class="bento-tile bento-cupos" style="grid-column: 1 / -1;" aria-labelledby="titulo-cupos-inicio">
+                    <div class="bento-cupos__head">
+                        <div>
+                            <span class="editorial-kicker">Disponibilidad diaria</span>
+                            <h2 id="titulo-cupos-inicio" class="bento-feature__title">Cupos de atención</h2>
+                        </div>
+                        <span class="bento-caption__tag">ACTUALIZADO EN VIVO</span>
+                    </div>
+                    <div id="lista-cupos-inicio" class="cupos-inicio-grid">
+                        <div class="empty-state">Cargando disponibilidad de cupos...</div>
+                    </div>
                 </article>
                 <!-- Bento 8: Buzón ciudadano «Tu opinión cuenta» -->
                 <article class="bento-tile bento-feature bento-feature--opinion" style="grid-column: 1 / -1;">
@@ -421,11 +436,13 @@
                         <option value="">Cargando servicios disponibles...</option>
                     </select>
                     <p class="form-error" id="error-servicio" aria-live="polite"></p>
+                    <div id="aviso-cupo-paso2" class="alert hidden" role="status" aria-live="polite"></div>
                 </div>
 
                 <div class="form-actions">
                     <button type="button" id="btn-volver-paso-1" class="btn btn--ghost">Volver</button>
-                    <button type="submit" class="btn btn--primary">Continuar</button>
+                    <button type="submit" id="btn-continuar-paso2" class="btn btn--primary">Continuar</button>
+
                 </div>
             </form>
         </section>
@@ -437,6 +454,8 @@
                 <h2 id="titulo-cola" class="card__title">Elige tu tipo de cola</h2>
                 <p class="card__subtitle">Selecciona atención general o preferencial si cuentas con una condición prioritaria.</p>
             </div>
+
+            <div id="recordatorio-cupo-paso3" class="alert alert--info hidden" role="status" aria-live="polite"></div>
 
             <form id="form-cola-cliente" novalidate>
                 <fieldset class="queue-fieldset">

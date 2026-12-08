@@ -2,7 +2,7 @@
  * js/faq.js
  * Filito: Mascota oficial, asistente FAQ (escrito + voz IA) y Modo de Voz completo de Fila Cero.
  * - Activación del modo de voz por pulsación larga (2s touch/mouse) o botón superior
- * - Conversación determinista (sin Gemini) para sacar un turno completo hablando, reutilizando cliente.js
+ * - Conversación determinista (sin Gemini) con consulta de cupos reales vía FilaCeroCliente
  * - Avisos por voz en tiempo real (≤ 2 turnos, llamado a módulo y aprobación/rechazo preferencial)
  * - Chat FAQ con IA (escrito, micrófono y lectura en voz alta independiente dentro de la ventana)
  */
@@ -19,7 +19,6 @@
         global.SpeechRecognition || global.webkitSpeechRecognition || null;
 
     const state = {
-        // Chat FAQ con IA
         abierto: false,
         enviando: false,
         chatVozActiva: false,
@@ -27,15 +26,15 @@
         reconocedorChat: null,
         historial: [],
 
-        // Modo de Voz completo (registro de turno manos libres)
         modoVozActivo: false,
-        pasoConversacion: 'inactivo',
+        pasoConversacion: 'inactivo', // saludo | nombres | apellidos | celular | servicio | servicio_agotado | cola | condicion | resumen | creando | seguimiento
         corregirUnDato: false,
         intentosSilencio: 0,
         hablandoAhora: false,
         escuchandoVoz: false,
         reconocedorVoz: null,
         celularParcial: '',
+        ultimoMensajeAgotado: '',
         datosVoz: {
             nombres: '',
             apellidos: '',
@@ -45,14 +44,12 @@
             condicion: ''
         },
 
-        // Pulsación larga 2 segundos
         holdTimer: null,
         holdShowTimer: null,
         holdStartX: 0,
         holdStartY: 0,
         holdEnCurso: false,
 
-        // Control de avisos Realtime sin duplicados
         ultimoCodigoAnunciado: null,
         avisoProximidadEmitidoPara: null,
         ultimoModuloLlamadoPara: null,
@@ -90,10 +87,6 @@
     }
 
     global.FilaCeroVozActivo = () => state.modoVozActivo;
-
-    // ------------------------------------------------------------------------
-    // Expresiones de Filito y HUD de subtítulos
-    // ------------------------------------------------------------------------
 
     function setExpresionFilito(modo, duracionMs = 0) {
         const objetivos = [dom['btn-faq-toggle'], dom['faq-stage-mascot']];
@@ -161,7 +154,6 @@
                 : 'Mantén presionada la pantalla 2 segundos o pulsa el botón para sacar tu turno hablando.';
         }
 
-        // Control independiente de voz para las respuestas de IA en el chat de Filito
         if (dom['btn-faq-voz-respuesta']) {
             dom['btn-faq-voz-respuesta'].classList.toggle('is-active', state.chatVozActiva);
             dom['btn-faq-voz-respuesta'].setAttribute('aria-pressed', state.chatVozActiva ? 'true' : 'false');
@@ -172,10 +164,6 @@
                 : 'Escuchar respuestas';
         }
     }
-
-    // ------------------------------------------------------------------------
-    // Síntesis de voz segura (sin superposiciones y sin escucharse a sí mismo)
-    // ------------------------------------------------------------------------
 
     function elegirVozEspanol() {
         if (!global.speechSynthesis) return null;
@@ -191,11 +179,7 @@
     function detenerSintesisVoz() {
         state.hablandoAhora = false;
         if (global.speechSynthesis) {
-            try {
-                global.speechSynthesis.cancel();
-            } catch (_e) {
-                // Ignorar
-            }
+            try { global.speechSynthesis.cancel(); } catch (_e) { /* Ignorar */ }
         }
     }
 
@@ -205,7 +189,6 @@
             return;
         }
 
-        // Nunca mantener ningún micrófono abierto mientras Filito habla
         detenerEscuchaModoVoz();
         detenerMicrofonoChat();
 
@@ -234,12 +217,8 @@
                     if (finalizado) return;
                     finalizado = true;
                     state.hablandoAhora = false;
-                    if (state.modoVozActivo) {
-                        actualizarEstadoHUD('reposo');
-                    }
-                    if (typeof onFin === 'function') {
-                        global.setTimeout(onFin, 220);
-                    }
+                    if (state.modoVozActivo) actualizarEstadoHUD('reposo');
+                    if (typeof onFin === 'function') global.setTimeout(onFin, 220);
                 };
 
                 u.onend = terminar;
@@ -263,10 +242,6 @@
         }
     }
 
-    // ------------------------------------------------------------------------
-    // Normalización y parsers deterministas en español
-    // ------------------------------------------------------------------------
-
     function normalizarTexto(txt) {
         return String(txt || '')
             .normalize('NFD')
@@ -283,16 +258,8 @@
     function parsearCelularHablado(frase) {
         const norm = normalizarTexto(frase).replace(/[.,;:!?-]/g, ' ');
         const mapaUnidades = {
-            cero: '0',
-            uno: '1', un: '1', una: '1',
-            dos: '2',
-            tres: '3',
-            cuatro: '4',
-            cinco: '5',
-            seis: '6',
-            siete: '7',
-            ocho: '8',
-            nueve: '9'
+            cero: '0', uno: '1', un: '1', una: '1', dos: '2', tres: '3',
+            cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9'
         };
         const mapaCompuestos = {
             diez: '10', once: '11', doce: '12', trece: '13', catorce: '14', quince: '15',
@@ -313,27 +280,14 @@
 
         while (i < tokens.length) {
             const tok = tokens[i];
-
-            if (/^\d+$/.test(tok)) {
-                resultado += tok;
-                i += 1;
-                continue;
-            }
-
-            if (mapaUnidades[tok] !== undefined) {
-                resultado += mapaUnidades[tok];
-                i += 1;
-                continue;
-            }
+            if (/^\d+$/.test(tok)) { resultado += tok; i += 1; continue; }
+            if (mapaUnidades[tok] !== undefined) { resultado += mapaUnidades[tok]; i += 1; continue; }
 
             if (mapaCompuestos[tok] !== undefined) {
                 let valor = parseInt(mapaCompuestos[tok], 10);
                 if (valor >= 100 && tokens[i + 1] && mapaCompuestos[tokens[i + 1]] !== undefined) {
                     const dec = parseInt(mapaCompuestos[tokens[i + 1]], 10);
-                    if (dec < 100) {
-                        valor += dec;
-                        i += 1;
-                    }
+                    if (dec < 100) { valor += dec; i += 1; }
                 }
                 if (tokens[i + 1] === 'y' && tokens[i + 2] && mapaUnidades[tokens[i + 2]] !== undefined) {
                     valor += parseInt(mapaUnidades[tokens[i + 2]], 10);
@@ -351,7 +305,6 @@
             if (soloDig) resultado += soloDig;
             i += 1;
         }
-
         return resultado;
     }
 
@@ -361,9 +314,7 @@
             if (lista && lista.length > 0) return lista.map((s) => s.nombre);
         }
         if (dom['select-servicio']) {
-            return Array.from(dom['select-servicio'].options)
-                .map((o) => o.value)
-                .filter(Boolean);
+            return Array.from(dom['select-servicio'].options).map((o) => o.value).filter(Boolean);
         }
         return [];
     }
@@ -384,9 +335,7 @@
 
         for (const [clave, idx] of Object.entries(mapaNumeros)) {
             const regex = new RegExp(`\\b${clave}\\b`);
-            if (regex.test(norm) && listaServicios[idx - 1]) {
-                return listaServicios[idx - 1];
-            }
+            if (regex.test(norm) && listaServicios[idx - 1]) return listaServicios[idx - 1];
         }
 
         const palabrasFrase = norm.split(' ').filter((w) => w.length >= 3);
@@ -403,9 +352,7 @@
             const palabrasSrv = srvNorm.split(/[\s/]+/).filter((w) => w.length >= 3);
             let puntaje = 0;
             palabrasFrase.forEach((p) => {
-                if (palabrasSrv.some((ps) => ps.includes(p) || p.includes(ps))) {
-                    puntaje += 1;
-                }
+                if (palabrasSrv.some((ps) => ps.includes(p) || p.includes(ps))) puntaje += 1;
             });
             if (puntaje > mejorPuntaje) {
                 mejorPuntaje = puntaje;
@@ -419,7 +366,6 @@
     function interpretarCondicionPorVoz(frase) {
         const t = normalizarTexto(frase);
         if (!t) return null;
-
         if (/\b(cieg|invidente|ceguera|no veo|discapacidad visual|visual|baja vision)\b/.test(t)) {
             return { valor: 'ciega', etiqueta: 'Persona ciega o con discapacidad visual' };
         }
@@ -446,10 +392,6 @@
             .slice(0, 60);
     }
 
-    // ------------------------------------------------------------------------
-    // Escucha del micrófono en Modo de Voz (sin eco, manejo de silencios)
-    // ------------------------------------------------------------------------
-
     function detenerEscuchaModoVoz() {
         state.escuchandoVoz = false;
         if (state.reconocedorVoz) {
@@ -458,9 +400,7 @@
                 state.reconocedorVoz.onerror = null;
                 state.reconocedorVoz.onend = null;
                 state.reconocedorVoz.stop();
-            } catch (_e) {
-                // Ignorar
-            }
+            } catch (_e) { /* Ignorar */ }
             state.reconocedorVoz = null;
         }
     }
@@ -468,36 +408,26 @@
     function mostrarErrorPermisoOIncompatibilidad(mensaje) {
         actualizarEstadoHUD('error', '⚠️ Micrófono no disponible');
         setSubtituloBot(mensaje);
-        if (dom['btn-voz-reintentar-mic']) {
-            dom['btn-voz-reintentar-mic'].classList.remove('hidden');
-        }
+        if (dom['btn-voz-reintentar-mic']) dom['btn-voz-reintentar-mic'].classList.remove('hidden');
         if (dom['alerta-global']) {
             dom['alerta-global'].className = 'alert alert--warning';
             dom['alerta-global'].textContent = `${mensaje} Puedes continuar usando el formulario normal en pantalla.`;
             dom['alerta-global'].classList.remove('hidden');
         }
-        hablar(`${mensaje} Puedes continuar usando el formulario normal.`, () => {
-            salirDelModoVoz(false);
-        });
+        hablar(`${mensaje} Puedes continuar usando el formulario normal.`, () => salirDelModoVoz(false));
     }
 
     function escucharSiguienteRespuesta() {
         if (!state.modoVozActivo || state.hablandoAhora) return;
-        if (state.pasoConversacion === 'inactivo' || state.pasoConversacion === 'creando' || state.pasoConversacion === 'seguimiento') {
-            return;
-        }
+        if (['inactivo', 'creando', 'seguimiento'].includes(state.pasoConversacion)) return;
 
         if (!SpeechRecognitionClass) {
-            mostrarErrorPermisoOIncompatibilidad(
-                'Este navegador no admite reconocimiento de voz. Usa Google Chrome o Microsoft Edge.'
-            );
+            mostrarErrorPermisoOIncompatibilidad('Este navegador no admite reconocimiento de voz. Usa Google Chrome o Microsoft Edge.');
             return;
         }
 
         detenerEscuchaModoVoz();
-        if (dom['btn-voz-reintentar-mic']) {
-            dom['btn-voz-reintentar-mic'].classList.add('hidden');
-        }
+        if (dom['btn-voz-reintentar-mic']) dom['btn-voz-reintentar-mic'].classList.add('hidden');
 
         try {
             const rec = new SpeechRecognitionClass();
@@ -515,9 +445,7 @@
                 tuvoResultado = true;
                 const transcrito = (event.results?.[0]?.[0]?.transcript || '').trim();
                 detenerEscuchaModoVoz();
-
                 if (!state.modoVozActivo) return;
-
                 if (!transcrito) {
                     manejarSilencioOError();
                     return;
@@ -533,22 +461,18 @@
             rec.onerror = (event) => {
                 detenerEscuchaModoVoz();
                 if (!state.modoVozActivo) return;
-
                 const errCode = event && event.error;
                 if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-                    mostrarErrorPermisoOIncompatibilidad(
-                        'No diste permiso para usar el micrófono.'
-                    );
+                    mostrarErrorPermisoOIncompatibilidad('No diste permiso para usar el micrófono.');
                     return;
                 }
                 if (errCode === 'aborted') return;
-
                 manejarSilencioOError();
             };
 
             rec.onend = () => {
                 state.escuchandoVoz = false;
-                if (state.modoVozActivo && !tuvoResultado && !state.hablandoAhora && state.pasoConversacion !== 'creando' && state.pasoConversacion !== 'seguimiento') {
+                if (state.modoVozActivo && !tuvoResultado && !state.hablandoAhora && !['creando', 'seguimiento'].includes(state.pasoConversacion)) {
                     manejarSilencioOError();
                 }
             };
@@ -557,16 +481,13 @@
         } catch (_err) {
             detenerEscuchaModoVoz();
             actualizarEstadoHUD('error', '⚠️ Toca "Volver a escuchar"');
-            if (dom['btn-voz-reintentar-mic']) {
-                dom['btn-voz-reintentar-mic'].classList.remove('hidden');
-            }
+            if (dom['btn-voz-reintentar-mic']) dom['btn-voz-reintentar-mic'].classList.remove('hidden');
         }
     }
 
     function manejarSilencioOError() {
         if (!state.modoVozActivo) return;
         state.intentosSilencio += 1;
-
         if (state.intentosSilencio <= MAX_REINTENTOS_SILENCIO) {
             preguntarPasoActualConversacion('No logré escucharte bien. ');
         } else {
@@ -577,19 +498,13 @@
         }
     }
 
-    // ------------------------------------------------------------------------
-    // Máquina de estados de la conversación (determinista, una pregunta a la vez)
-    // ------------------------------------------------------------------------
-
     function rellenarCampoVisual(campo, valor) {
-        if (campo === 'nombres' && dom['input-nombres']) {
-            dom['input-nombres'].value = valor;
-        } else if (campo === 'apellidos' && dom['input-apellidos']) {
-            dom['input-apellidos'].value = valor;
-        } else if (campo === 'celular' && dom['input-celular']) {
-            dom['input-celular'].value = valor;
-        } else if (campo === 'servicio' && dom['select-servicio']) {
+        if (campo === 'nombres' && dom['input-nombres']) dom['input-nombres'].value = valor;
+        else if (campo === 'apellidos' && dom['input-apellidos']) dom['input-apellidos'].value = valor;
+        else if (campo === 'celular' && dom['input-celular']) dom['input-celular'].value = valor;
+        else if (campo === 'servicio' && dom['select-servicio']) {
             dom['select-servicio'].value = valor;
+            dom['select-servicio'].dispatchEvent(new Event('change', { bubbles: true }));
         } else if (campo === 'cola') {
             if (valor === 'preferencial' && dom['cola-preferencial']) {
                 dom['cola-preferencial'].checked = true;
@@ -622,18 +537,14 @@
             : 'Cola general';
 
         return (
-            `Resumen de tus datos: Nombres: ${d.nombres}. ` +
-            `Apellidos: ${d.apellidos}. ` +
-            `Celular: ${formatearDigitoADigito(d.celular)}. ` +
-            `Tipo de atención: ${d.servicio}. ` +
-            `Cola: ${colaTxt}. ` +
+            `Resumen de tus datos: Nombres: ${d.nombres}. Apellidos: ${d.apellidos}. ` +
+            `Celular: ${formatearDigitoADigito(d.celular)}. Tipo de atención: ${d.servicio}. Cola: ${colaTxt}. ` +
             '¿Es correcto? Di sí, o dime qué quieres corregir: nombre, apellidos, celular, atención o cola.'
         );
     }
 
     function preguntarPasoActualConversacion(prefijo = '') {
         if (!state.modoVozActivo) return;
-
         const paso = state.pasoConversacion;
         let texto = '';
 
@@ -644,17 +555,15 @@
         } else if (paso === 'apellidos') {
             texto = `${prefijo}¿Cuáles son tus apellidos?`;
         } else if (paso === 'celular') {
-            if (state.celularParcial.length === 0) {
-                texto = `${prefijo}Dime tu número de celular de 9 dígitos en grupos de 3.`;
-            } else if (state.celularParcial.length <= 3) {
-                texto = `${prefijo}Dime los siguientes 3 dígitos de tu celular.`;
-            } else {
-                texto = `${prefijo}Dime los últimos dígitos que faltan de tu celular.`;
-            }
+            if (state.celularParcial.length === 0) texto = `${prefijo}Dime tu número de celular de 9 dígitos en grupos de 3.`;
+            else if (state.celularParcial.length <= 3) texto = `${prefijo}Dime los siguientes 3 dígitos de tu celular.`;
+            else texto = `${prefijo}Dime los últimos dígitos que faltan de tu celular.`;
         } else if (paso === 'servicio') {
             const lista = obtenerServiciosReales();
             const opcionesTexto = lista.map((s, i) => `${i + 1}, ${s}`).join('. ');
             texto = `${prefijo}¿Qué tipo de atención necesitas? Las opciones son: ${opcionesTexto}. Dime el número o el nombre.`;
+        } else if (paso === 'servicio_agotado') {
+            texto = `${prefijo}${state.ultimoMensajeAgotado} ¿Quieres elegir otro servicio o salir del modo de voz?`;
         } else if (paso === 'cola') {
             texto = `${prefijo}¿Deseas cola general o cola preferencial? Di general o preferencial.`;
         } else if (paso === 'condicion') {
@@ -677,13 +586,50 @@
         preguntarPasoActualConversacion();
     }
 
+    async function verificarCupoYContinuarServicio(servicioElegido) {
+        setExpresionFilito('thinking');
+        actualizarEstadoHUD('pensando', '⏳ Verificando cupos…');
+
+        try {
+            let info = null;
+            if (global.FilaCeroCliente && typeof global.FilaCeroCliente.consultarCupoServicio === 'function') {
+                info = await global.FilaCeroCliente.consultarCupoServicio(servicioElegido);
+            }
+
+            if (info && info.tiene_limite_hoy && info.agotado_hoy) {
+                state.ultimoMensajeAgotado = info.mensaje_agotado || `Hoy ya no hay cupos de ${servicioElegido}.`;
+                state.pasoConversacion = 'servicio_agotado';
+                preguntarPasoActualConversacion();
+                return;
+            }
+
+            state.datosVoz.servicio = servicioElegido;
+            rellenarCampoVisual('servicio', servicioElegido);
+
+            const avisoCupo = info && info.tiene_limite_hoy
+                ? `Para ${servicioElegido} quedan ${info.cupos_disponibles} cupo${info.cupos_disponibles === 1 ? '' : 's'} hoy. `
+                : `Servicio seleccionado: ${servicioElegido}. `;
+
+            if (state.corregirUnDato) {
+                state.corregirUnDato = false;
+                state.pasoConversacion = 'resumen';
+                hablar(avisoCupo, () => preguntarPasoActualConversacion());
+            } else {
+                state.pasoConversacion = 'cola';
+                hablar(avisoCupo, () => preguntarPasoActualConversacion());
+            }
+        } catch (_err) {
+            state.datosVoz.servicio = servicioElegido;
+            rellenarCampoVisual('servicio', servicioElegido);
+            avanzarTrasDato('cola');
+        }
+    }
+
     function procesarRespuestaConversacion(transcrito) {
         const norm = normalizarTexto(transcrito);
 
         if (/\b(cancelar|salir del modo|detener|abortar)\b/.test(norm)) {
-            hablar('Entendido. Saliste del modo de voz. Puedes usar el formulario normal cuando quieras.', () => {
-                salirDelModoVoz(false);
-            });
+            hablar('Entendido. Saliste del modo de voz. Puedes usar el formulario normal cuando quieras.', () => salirDelModoVoz(false));
             return;
         }
 
@@ -692,7 +638,7 @@
             return;
         }
 
-        if (norm === 'corregir' && state.pasoConversacion !== 'resumen' && state.pasoConversacion !== 'saludo') {
+        if (norm === 'corregir' && !['resumen', 'saludo', 'servicio_agotado'].includes(state.pasoConversacion)) {
             const orden = ['nombres', 'apellidos', 'celular', 'servicio', 'cola', 'condicion'];
             const idx = orden.indexOf(state.pasoConversacion);
             if (idx > 0) {
@@ -723,10 +669,7 @@
 
         if (paso === 'nombres') {
             const limpio = limpiarNombreHablado(transcrito);
-            if (limpio.length < 2) {
-                preguntarPasoActualConversacion('Necesito un nombre válido. ');
-                return;
-            }
+            if (limpio.length < 2) { preguntarPasoActualConversacion('Necesito un nombre válido. '); return; }
             state.datosVoz.nombres = limpio;
             rellenarCampoVisual('nombres', limpio);
             avanzarTrasDato('apellidos');
@@ -735,10 +678,7 @@
 
         if (paso === 'apellidos') {
             const limpio = limpiarNombreHablado(transcrito);
-            if (limpio.length < 2) {
-                preguntarPasoActualConversacion('Necesito apellidos válidos. ');
-                return;
-            }
+            if (limpio.length < 2) { preguntarPasoActualConversacion('Necesito apellidos válidos. '); return; }
             state.datosVoz.apellidos = limpio;
             rellenarCampoVisual('apellidos', limpio);
             state.celularParcial = '';
@@ -752,12 +692,8 @@
                 preguntarPasoActualConversacion('Reiniciamos el número. ');
                 return;
             }
-
             const digitos = parsearCelularHablado(transcrito);
-            if (!digitos) {
-                preguntarPasoActualConversacion('No detecté números. ');
-                return;
-            }
+            if (!digitos) { preguntarPasoActualConversacion('No detecté números. '); return; }
 
             const combinado = state.celularParcial + digitos;
             if (combinado.length > 9) {
@@ -771,10 +707,7 @@
 
             if (state.celularParcial.length < 9) {
                 const faltan = 9 - state.celularParcial.length;
-                hablar(
-                    `Entendí ${repetido}. Ahora dime los ${faltan > 3 ? 'siguientes 3' : `últimos ${faltan}`} dígitos.`,
-                    () => escucharSiguienteRespuesta()
-                );
+                hablar(`Entendí ${repetido}. Ahora dime los ${faltan > 3 ? 'siguientes 3' : `últimos ${faltan}`} dígitos.`, () => escucharSiguienteRespuesta());
                 return;
             }
 
@@ -800,9 +733,27 @@
                 preguntarPasoActualConversacion('No reconocí esa opción. ');
                 return;
             }
-            state.datosVoz.servicio = elegido;
-            rellenarCampoVisual('servicio', elegido);
-            avanzarTrasDato('cola');
+            verificarCupoYContinuarServicio(elegido);
+            return;
+        }
+
+        if (paso === 'servicio_agotado') {
+            if (/\b(salir|no|terminar|dejar)\b/.test(norm)) {
+                hablar('Entendido, saliste del modo de voz.', () => salirDelModoVoz(false));
+                return;
+            }
+            const lista = obtenerServiciosReales();
+            const otro = interpretarServicioPorVoz(transcrito, lista);
+            if (otro) {
+                verificarCupoYContinuarServicio(otro);
+                return;
+            }
+            if (/\b(otro|si|cambiar|elegir)\b/.test(norm)) {
+                state.pasoConversacion = 'servicio';
+                preguntarPasoActualConversacion();
+                return;
+            }
+            preguntarPasoActualConversacion('Di otro servicio o di salir. ');
             return;
         }
 
@@ -827,10 +778,7 @@
 
         if (paso === 'condicion') {
             const detectada = interpretarCondicionPorVoz(transcrito);
-            if (!detectada) {
-                preguntarPasoActualConversacion('No identifiqué la condición. ');
-                return;
-            }
+            if (!detectada) { preguntarPasoActualConversacion('No identifiqué la condición. '); return; }
             state.datosVoz.condicion = detectada.valor;
             rellenarCampoVisual('condicion', detectada.valor);
 
@@ -850,43 +798,28 @@
                 confirmarYCrearTurnoPorVoz();
                 return;
             }
-
             if (/\b(nombre|nombres)\b/.test(norm)) {
-                state.corregirUnDato = true;
-                state.pasoConversacion = 'nombres';
-                preguntarPasoActualConversacion('Corrijamos tus nombres. ');
-                return;
+                state.corregirUnDato = true; state.pasoConversacion = 'nombres';
+                preguntarPasoActualConversacion('Corrijamos tus nombres. '); return;
             }
             if (/\b(apellido|apellidos)\b/.test(norm)) {
-                state.corregirUnDato = true;
-                state.pasoConversacion = 'apellidos';
-                preguntarPasoActualConversacion('Corrijamos tus apellidos. ');
-                return;
+                state.corregirUnDato = true; state.pasoConversacion = 'apellidos';
+                preguntarPasoActualConversacion('Corrijamos tus apellidos. '); return;
             }
             if (/\b(celular|telefono|numero)\b/.test(norm)) {
-                state.corregirUnDato = true;
-                state.celularParcial = '';
-                state.pasoConversacion = 'celular';
-                preguntarPasoActualConversacion('Corrijamos tu celular. ');
-                return;
+                state.corregirUnDato = true; state.celularParcial = ''; state.pasoConversacion = 'celular';
+                preguntarPasoActualConversacion('Corrijamos tu celular. '); return;
             }
             if (/\b(atencion|servicio|tipo)\b/.test(norm)) {
-                state.corregirUnDato = true;
-                state.pasoConversacion = 'servicio';
-                preguntarPasoActualConversacion('Corrijamos el tipo de atención. ');
-                return;
+                state.corregirUnDato = true; state.pasoConversacion = 'servicio';
+                preguntarPasoActualConversacion('Corrijamos el tipo de atención. '); return;
             }
             if (/\b(cola|general|preferencial|condicion)\b/.test(norm)) {
-                state.corregirUnDato = true;
-                state.pasoConversacion = 'cola';
-                preguntarPasoActualConversacion('Corrijamos tu tipo de cola. ');
-                return;
+                state.corregirUnDato = true; state.pasoConversacion = 'cola';
+                preguntarPasoActualConversacion('Corrijamos tu tipo de cola. '); return;
             }
 
-            hablar(
-                'Dime sí para confirmar, o dime qué dato quieres corregir: nombre, apellidos, celular, atención o cola.',
-                () => escucharSiguienteRespuesta()
-            );
+            hablar('Dime sí para confirmar, o dime qué dato quieres corregir: nombre, apellidos, celular, atención o cola.', () => escucharSiguienteRespuesta());
         }
     }
 
@@ -898,10 +831,22 @@
 
         state.pasoConversacion = 'creando';
         setExpresionFilito('thinking');
-        actualizarEstadoHUD('pensando', '⏳ Registrando tu turno…');
-        setSubtituloBot('Registrando tu turno en Fila Cero…');
+        actualizarEstadoHUD('pensando', '⏳ Verificando cupos y registrando turno…');
+        setSubtituloBot('Verificando cupos y registrando tu turno…');
 
         try {
+            // Re-verificar cupos antes de crear el turno
+            if (typeof global.FilaCeroCliente.consultarCupoServicio === 'function') {
+                const infoCupo = await global.FilaCeroCliente.consultarCupoServicio(state.datosVoz.servicio);
+                if (infoCupo && infoCupo.tiene_limite_hoy && infoCupo.agotado_hoy) {
+                    state.ultimoMensajeAgotado = infoCupo.mensaje_agotado || `Hoy ya no hay cupos de ${state.datosVoz.servicio}.`;
+                    state.pasoConversacion = 'servicio_agotado';
+                    setExpresionFilito('attentive');
+                    preguntarPasoActualConversacion();
+                    return;
+                }
+            }
+
             const turnoCreado = await global.FilaCeroCliente.crearTurnoDesdeVoz(state.datosVoz);
             state.pasoConversacion = 'seguimiento';
             setExpresionFilito('celebrate', 3800);
@@ -912,11 +857,14 @@
         } catch (err) {
             const msg = String((err && err.message) || err || 'No se pudo registrar el turno.');
             setExpresionFilito('attentive');
-            state.pasoConversacion = 'resumen';
-            hablar(
-                `${msg} Puedes corregir un dato diciendo celular o atención, o decir cancelar para salir.`,
-                () => escucharSiguienteRespuesta()
-            );
+            if (msg.includes('SIN_CUPOS_HOY')) {
+                state.ultimoMensajeAgotado = msg.replace(/^.*SIN_CUPOS_HOY:\s*/, '');
+                state.pasoConversacion = 'servicio_agotado';
+                preguntarPasoActualConversacion();
+            } else {
+                state.pasoConversacion = 'resumen';
+                hablar(`${msg} Puedes corregir un dato diciendo celular o atención, o decir cancelar para salir.`, () => escucharSiguienteRespuesta());
+            }
         }
     }
 
@@ -929,23 +877,14 @@
 
         state.ultimoCodigoAnunciado = codigo;
 
-        const detallePos = pos && pos !== '--'
-            ? `Tienes ${pos} turno${pos === '1' ? '' : 's'} delante de ti`
-            : '';
+        const detallePos = pos && pos !== '--' ? `Tienes ${pos} turno${pos === '1' ? '' : 's'} delante de ti` : '';
         const detalleTiempo = tiempo && tiempo !== '--' ? `, tiempo estimado ${tiempo}` : '';
-
         const textoProvisional = state.datosVoz.cola === 'preferencial'
             ? ' Es un turno provisional en la cola general mientras verifican tu condición presencialmente en ventanilla.'
             : '';
 
-        hablar(
-            `¡Listo! Tu código de turno asignado es ${codigoVoz}. ${detallePos}${detalleTiempo}.${textoProvisional} Mantén esta página abierta para escuchar cuando te llamen.`
-        );
+        hablar(`¡Listo! Tu código de turno asignado es ${codigoVoz}. ${detallePos}${detalleTiempo}.${textoProvisional} Mantén esta página abierta para escuchar cuando te llamen.`);
     }
-
-    // ------------------------------------------------------------------------
-    // Inicio y salida del Modo de Voz + Activación 2s (Touch y Mouse)
-    // ------------------------------------------------------------------------
 
     function iniciarModoVozCompleto() {
         if (state.modoVozActivo) return;
@@ -954,9 +893,7 @@
             state.modoVozActivo = true;
             actualizarControlesVozUI();
             document.dispatchEvent(new CustomEvent('filacero:modo-voz-cambio', { detail: { activo: true } }));
-            mostrarErrorPermisoOIncompatibilidad(
-                'Tu navegador no soporta el modo de voz por micrófono. Usa Chrome o Edge.'
-            );
+            mostrarErrorPermisoOIncompatibilidad('Tu navegador no soporta el modo de voz por micrófono. Usa Chrome o Edge.');
             return;
         }
 
@@ -966,9 +903,7 @@
         state.celularParcial = '';
         actualizarControlesVozUI();
 
-        document.dispatchEvent(
-            new CustomEvent('filacero:modo-voz-cambio', { detail: { activo: true } })
-        );
+        document.dispatchEvent(new CustomEvent('filacero:modo-voz-cambio', { detail: { activo: true } }));
 
         if (detectarPasoVisible() === 4) {
             state.pasoConversacion = 'seguimiento';
@@ -991,13 +926,9 @@
         setExpresionFilito(null);
         actualizarControlesVozUI();
 
-        document.dispatchEvent(
-            new CustomEvent('filacero:modo-voz-cambio', { detail: { activo: false } })
-        );
+        document.dispatchEvent(new CustomEvent('filacero:modo-voz-cambio', { detail: { activo: false } }));
 
-        if (conMensaje) {
-            hablar('Saliste del modo de voz.', null, true);
-        }
+        if (conMensaje) hablar('Saliste del modo de voz.', null, true);
     }
 
     function configurarActivacionMantener2Segundos() {
@@ -1016,9 +947,7 @@
 
         const iniciarHold = (clientX, clientY, target) => {
             if (state.modoVozActivo || detectarPasoVisible() !== 1) return;
-            if (target && target.closest('button, a, input, select, label, #faq-widget, #filito-voz-hud')) {
-                return;
-            }
+            if (target && target.closest('button, a, input, select, label, #faq-widget, #filito-voz-hud')) return;
 
             cancelarHold();
             state.holdEnCurso = true;
@@ -1037,50 +966,30 @@
                 if (!state.holdEnCurso) return;
                 cancelarHold();
                 if (global.navigator && typeof global.navigator.vibrate === 'function') {
-                    try {
-                        global.navigator.vibrate([120, 60, 180]);
-                    } catch (_e) {
-                        // Ignorar
-                    }
+                    try { global.navigator.vibrate([120, 60, 180]); } catch (_e) { /* Ignorar */ }
                 }
                 iniciarModoVozCompleto();
             }, HOLD_DURATION_MS);
         };
 
         zonaInicio.addEventListener('contextmenu', (e) => {
-            if (state.holdEnCurso || (!state.modoVozActivo && detectarPasoVisible() === 1)) {
-                e.preventDefault();
-            }
+            if (state.holdEnCurso || (!state.modoVozActivo && detectarPasoVisible() === 1)) e.preventDefault();
         });
-
         zonaInicio.addEventListener('selectstart', (e) => {
-            if (state.holdEnCurso) {
-                e.preventDefault();
-            }
+            if (state.holdEnCurso) e.preventDefault();
         });
-
         zonaInicio.addEventListener('pointerdown', (e) => {
             if (e.button && e.button !== 0) return;
             iniciarHold(e.clientX, e.clientY, e.target);
         });
-
         zonaInicio.addEventListener('pointermove', (e) => {
             if (!state.holdEnCurso) return;
-            const dx = Math.abs(e.clientX - state.holdStartX);
-            const dy = Math.abs(e.clientY - state.holdStartY);
-            if (dx > 22 || dy > 22) {
+            if (Math.abs(e.clientX - state.holdStartX) > 22 || Math.abs(e.clientY - state.holdStartY) > 22) {
                 cancelarHold();
             }
         });
-
-        ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
-            zonaInicio.addEventListener(ev, cancelarHold);
-        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => zonaInicio.addEventListener(ev, cancelarHold));
     }
-
-    // ------------------------------------------------------------------------
-    // Avisos por voz en tiempo real (Supabase Realtime vía DOM de cliente.js)
-    // ------------------------------------------------------------------------
 
     function detectarPasoVisible() {
         for (let i = 1; i <= 4; i++) {
@@ -1103,7 +1012,6 @@
             state.ultimoCodigoAnunciado = codigo;
             setExpresionFilito('celebrate', 3400);
         }
-
         if (!state.modoVozActivo) return;
 
         const estado = dom['ticket-estado-badge'] ? dom['ticket-estado-badge'].textContent.trim() : '';
@@ -1129,11 +1037,7 @@
             return;
         }
 
-        if (
-            estadoLower.includes('espera') &&
-            alertaBanner &&
-            (alertaBanner.includes('Faltan') || alertaBanner.includes('siguiente turno'))
-        ) {
+        if (estadoLower.includes('espera') && alertaBanner && (alertaBanner.includes('Faltan') || alertaBanner.includes('siguiente turno'))) {
             if (state.avisoProximidadEmitidoPara !== codigo) {
                 state.avisoProximidadEmitidoPara = codigo;
                 setExpresionFilito('attentive', 3000);
@@ -1172,21 +1076,12 @@
 
         ['ticket-codigo', 'ticket-cola-badge', 'ticket-estado-badge', 'ticket-modulo', 'alerta-global', 'alerta-llamado-turno'].forEach((id) => {
             if (dom[id]) {
-                obsTicket.observe(dom[id], {
-                    attributes: true,
-                    attributeFilter: ['class'],
-                    childList: true,
-                    characterData: true,
-                    subtree: true
-                });
+                obsTicket.observe(dom[id], { attributes: true, attributeFilter: ['class'], childList: true, characterData: true, subtree: true });
             }
         });
     }
 
-    // ------------------------------------------------------------------------
-    // Chat FAQ de Filito (escrito + micrófono + lectura en voz alta de la IA)
-    // ------------------------------------------------------------------------
-
+    // Chat FAQ de Filito
     function detenerMicrofonoChat() {
         state.escuchandoChat = false;
         if (dom['btn-faq-mic']) {
@@ -1194,29 +1089,17 @@
             dom['btn-faq-mic'].setAttribute('aria-pressed', 'false');
         }
         if (state.reconocedorChat) {
-            try {
-                state.reconocedorChat.stop();
-            } catch (_e) {
-                // Ignorar
-            }
+            try { state.reconocedorChat.stop(); } catch (_e) { /* Ignorar */ }
         }
     }
 
     function iniciarMicrofonoChat() {
         if (!SpeechRecognitionClass) {
-            agregarBurbuja(
-                'Tu navegador no permite reconocimiento de voz por micrófono. Puedes escribir tu duda o usar Chrome o Edge.',
-                'error'
-            );
+            agregarBurbuja('Tu navegador no permite reconocimiento de voz por micrófono. Puedes escribir tu duda o usar Chrome o Edge.', 'error');
             return;
         }
+        if (state.escuchandoChat) { detenerMicrofonoChat(); return; }
 
-        if (state.escuchandoChat) {
-            detenerMicrofonoChat();
-            return;
-        }
-
-        // Si le hablan a Filito por micrófono en el chat, activa automáticamente la lectura de su respuesta
         if (!state.chatVozActiva) {
             state.chatVozActiva = true;
             actualizarControlesVozUI();
@@ -1239,24 +1122,14 @@
             rec.onresult = (event) => {
                 const transcrito = event.results?.[0]?.[0]?.transcript || '';
                 detenerMicrofonoChat();
-                if (transcrito.trim()) {
-                    enviarPreguntaFAQ(transcrito.trim().slice(0, MAX_CHARS));
-                }
+                if (transcrito.trim()) enviarPreguntaFAQ(transcrito.trim().slice(0, MAX_CHARS));
             };
-
             rec.onerror = () => {
                 detenerMicrofonoChat();
                 setExpresionFilito(null);
-                agregarBurbuja(
-                    'No pude escucharte con claridad o falta permiso de micrófono. Intenta en Chrome/Edge o escribe tu consulta.',
-                    'error'
-                );
+                agregarBurbuja('No pude escucharte con claridad o falta permiso de micrófono. Intenta en Chrome/Edge o escribe tu consulta.', 'error');
             };
-
-            rec.onend = () => {
-                detenerMicrofonoChat();
-            };
-
+            rec.onend = () => detenerMicrofonoChat();
             rec.start();
         } catch (_err) {
             detenerMicrofonoChat();
@@ -1267,10 +1140,7 @@
     function obtenerContextoInstitucion() {
         const servicios = obtenerServiciosReales();
         const avisoPausaEl = dom['aviso-colas-pausadas'];
-        const avisoPausa = avisoPausaEl && !avisoPausaEl.classList.contains('hidden')
-            ? avisoPausaEl.textContent.trim()
-            : '';
-
+        const avisoPausa = avisoPausaEl && !avisoPausaEl.classList.contains('hidden') ? avisoPausaEl.textContent.trim() : '';
         return {
             nombre: dom['institucion-nombre'] ? dom['institucion-nombre'].textContent.trim() : 'Fila Cero',
             modulos: dom['info-modulos'] ? dom['info-modulos'].textContent.trim() : '--',
@@ -1293,9 +1163,7 @@
             desplazarAlFinal();
         } else {
             detenerMicrofonoChat();
-            if (!state.modoVozActivo) {
-                detenerSintesisVoz();
-            }
+            if (!state.modoVozActivo) detenerSintesisVoz();
         }
     }
 
@@ -1325,15 +1193,11 @@
         const esUsuario = tipo === 'user';
         const row = document.createElement('div');
         row.className = `faq-msg-row ${esUsuario ? 'faq-msg-row--user' : 'faq-msg-row--bot'}`;
-
-        if (!esUsuario) {
-            row.appendChild(crearMiniAvatarSVG());
-        }
+        if (!esUsuario) row.appendChild(crearMiniAvatarSVG());
 
         const burbuja = document.createElement('div');
         burbuja.className = `faq-msg faq-msg--${tipo}`;
         burbuja.textContent = texto;
-
         row.appendChild(burbuja);
         dom['faq-messages'].appendChild(row);
         desplazarAlFinal();
@@ -1351,35 +1215,24 @@
         dom['faq-input'].disabled = cargando;
         dom['faq-submit'].disabled = cargando;
         if (dom['btn-faq-mic']) dom['btn-faq-mic'].disabled = cargando;
-        const chips = dom['faq-suggestions'].querySelectorAll('.faq-chip');
-        chips.forEach((chip) => {
-            chip.disabled = cargando;
-        });
+        dom['faq-suggestions'].querySelectorAll('.faq-chip').forEach((chip) => { chip.disabled = cargando; });
     }
 
     async function consultarAsistenteFAQ(mensaje) {
         const FC = global.FilaCeroSupabase;
         const supabaseUrl = FC && FC.client && FC.client.supabaseUrl;
         const supabaseKey = FC && FC.client && FC.client.supabaseKey;
+        if (!supabaseUrl || !supabaseKey) throw new Error('NO_CONFIGURADO');
 
-        if (!supabaseUrl || !supabaseKey) {
-            throw new Error('NO_CONFIGURADO');
-        }
-
-        const headersPeticion = {
-            'Content-Type': 'application/json',
-            apikey: supabaseKey
-        };
+        const headersPeticion = { 'Content-Type': 'application/json', apikey: supabaseKey };
         if (!String(supabaseKey).startsWith('sb_publishable_')) {
             headersPeticion.Authorization = `Bearer ${supabaseKey}`;
         }
 
         const controller = new AbortController();
         const timeoutId = global.setTimeout(() => controller.abort(), TIMEOUT_MS);
-
         try {
-            const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/asistente-faq`;
-            const resp = await fetch(endpoint, {
+            const resp = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/functions/v1/asistente-faq`, {
                 method: 'POST',
                 headers: headersPeticion,
                 signal: controller.signal,
@@ -1389,16 +1242,9 @@
                     contextoInstitucion: obtenerContextoInstitucion()
                 })
             });
-
-            if (!resp.ok) {
-                throw new Error('HTTP_ERROR');
-            }
-
+            if (!resp.ok) throw new Error('HTTP_ERROR');
             const data = await resp.json();
-            if (!data || typeof data.respuesta !== 'string' || !data.respuesta.trim()) {
-                throw new Error('RESPUESTA_INVALIDA');
-            }
-
+            if (!data || typeof data.respuesta !== 'string' || !data.respuesta.trim()) throw new Error('RESPUESTA_INVALIDA');
             return data.respuesta.trim();
         } finally {
             global.clearTimeout(timeoutId);
@@ -1407,15 +1253,11 @@
 
     async function enviarPreguntaFAQ(textoBruto) {
         if (state.enviando) return;
-
         const texto = String(textoBruto || '').trim();
         if (!texto) return;
 
         if (texto.length > MAX_CHARS) {
-            agregarBurbuja(
-                `Tu consulta supera el máximo de ${MAX_CHARS} caracteres. Por favor resúmela un poco.`,
-                'error'
-            );
+            agregarBurbuja(`Tu consulta supera el máximo de ${MAX_CHARS} caracteres.`, 'error');
             return;
         }
 
@@ -1426,7 +1268,6 @@
         setExpresionFilito('thinking');
 
         const burbujaEscribiendo = agregarBurbuja('Filito está pensando...', 'bot faq-msg--typing');
-
         try {
             const respuesta = await consultarAsistenteFAQ(texto);
             burbujaEscribiendo.remove();
@@ -1439,51 +1280,27 @@
 
             state.historial.push({ role: 'user', text: texto });
             state.historial.push({ role: 'model', text: respuesta });
-            if (state.historial.length > MAX_HISTORIAL) {
-                state.historial = state.historial.slice(-MAX_HISTORIAL);
-            }
+            if (state.historial.length > MAX_HISTORIAL) state.historial = state.historial.slice(-MAX_HISTORIAL);
         } catch (_err) {
             burbujaEscribiendo.remove();
             setExpresionFilito(null);
-            const fallback =
-                'Disculpa, en este momento no puedo conectarme al servidor de ayuda. Puedes continuar sacando tu turno normalmente.';
+            const fallback = 'Disculpa, en este momento no puedo conectarme al servidor de ayuda. Puedes continuar sacando tu turno normalmente.';
             agregarBurbuja(fallback, 'error');
-            if (state.chatVozActiva) {
-                hablar(fallback, null, true);
-            }
+            if (state.chatVozActiva) hablar(fallback, null, true);
         } finally {
             setCargandoChat(false);
-            if (state.abierto) {
-                dom['faq-input'].focus();
-            }
+            if (state.abierto) dom['faq-input'].focus();
         }
     }
 
-    // ------------------------------------------------------------------------
-    // Eventos e inicialización
-    // ------------------------------------------------------------------------
-
     function enlazarEventos() {
         dom['btn-faq-toggle'].addEventListener('click', () => abrirCerrarChat(true));
-        if (dom['btn-faq-min']) {
-            dom['btn-faq-min'].addEventListener('click', () => abrirCerrarChat(false));
-        }
+        if (dom['btn-faq-min']) dom['btn-faq-min'].addEventListener('click', () => abrirCerrarChat(false));
         dom['btn-faq-cerrar'].addEventListener('click', () => abrirCerrarChat(false));
 
-        if (dom['btn-activar-voz-accesible']) {
-            dom['btn-activar-voz-accesible'].addEventListener('click', () => {
-                iniciarModoVozCompleto();
-            });
-        }
-
-        if (dom['btn-salir-voz-barra']) {
-            dom['btn-salir-voz-barra'].addEventListener('click', () => salirDelModoVoz(true));
-        }
-
-        if (dom['btn-salir-voz-hud']) {
-            dom['btn-salir-voz-hud'].addEventListener('click', () => salirDelModoVoz(true));
-        }
-
+        if (dom['btn-activar-voz-accesible']) dom['btn-activar-voz-accesible'].addEventListener('click', () => iniciarModoVozCompleto());
+        if (dom['btn-salir-voz-barra']) dom['btn-salir-voz-barra'].addEventListener('click', () => salirDelModoVoz(true));
+        if (dom['btn-salir-voz-hud']) dom['btn-salir-voz-hud'].addEventListener('click', () => salirDelModoVoz(true));
         if (dom['btn-voz-reintentar-mic']) {
             dom['btn-voz-reintentar-mic'].addEventListener('click', () => {
                 state.intentosSilencio = 0;
@@ -1491,7 +1308,6 @@
             });
         }
 
-        // El botón dentro de la ventana de Filito activa/desactiva que Filito hable sus respuestas de IA
         if (dom['btn-faq-voz-respuesta']) {
             dom['btn-faq-voz-respuesta'].addEventListener('click', () => {
                 state.chatVozActiva = !state.chatVozActiva;
@@ -1505,50 +1321,35 @@
             });
         }
 
-        if (dom['btn-faq-mic']) {
-            dom['btn-faq-mic'].addEventListener('click', iniciarMicrofonoChat);
-        }
+        if (dom['btn-faq-mic']) dom['btn-faq-mic'].addEventListener('click', iniciarMicrofonoChat);
 
         dom['faq-input'].addEventListener('input', () => {
-            if (dom['faq-input'].value.length > MAX_CHARS) {
-                dom['faq-input'].value = dom['faq-input'].value.slice(0, MAX_CHARS);
-            }
+            if (dom['faq-input'].value.length > MAX_CHARS) dom['faq-input'].value = dom['faq-input'].value.slice(0, MAX_CHARS);
             actualizarContador();
         });
-
-        dom['faq-form'].addEventListener('submit', (e) => {
-            e.preventDefault();
-            enviarPreguntaFAQ(dom['faq-input'].value);
-        });
-
+        dom['faq-form'].addEventListener('submit', (e) => { e.preventDefault(); enviarPreguntaFAQ(dom['faq-input'].value); });
         dom['faq-suggestions'].addEventListener('click', (e) => {
             const chip = e.target.closest('.faq-chip');
             if (!chip || state.enviando) return;
-            const pregunta = chip.getAttribute('data-pregunta') || chip.textContent;
-            enviarPreguntaFAQ(pregunta);
+            enviarPreguntaFAQ(chip.getAttribute('data-pregunta') || chip.textContent);
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && state.abierto) {
-                abrirCerrarChat(false);
-            }
+            if (e.key === 'Escape' && state.abierto) abrirCerrarChat(false);
         });
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         cacheDOM();
         if (!dom['btn-faq-toggle'] || !dom['faq-panel']) return;
-
         if (global.speechSynthesis && typeof global.speechSynthesis.addEventListener === 'function') {
             global.speechSynthesis.addEventListener('voiceschanged', elegirVozEspanol);
         }
-
         actualizarContador();
         actualizarControlesVozUI();
         enlazarEventos();
         configurarActivacionMantener2Segundos();
         observarRealtimeEnPantalla();
-
         setExpresionFilito('wave', 3200);
     });
 })(window);

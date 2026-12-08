@@ -514,6 +514,18 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         cacheDOM();
+        const reservasActivas = Boolean(FC && FC.FEATURES && FC.FEATURES.MODO_RESERVAS_CITAS);
+        if (!reservasActivas) {
+            const cardCitas = document.querySelector('.bento-feature--citas');
+            if (cardCitas) cardCitas.classList.add('hidden');
+            if (dom['link-abrir-citas']) {
+                const prevSep = dom['link-abrir-citas'].previousElementSibling;
+                if (prevSep && prevSep.tagName === 'SPAN') prevSep.classList.add('hidden');
+                dom['link-abrir-citas'].classList.add('hidden');
+            }
+            if (dom['modal-citas']) dom['modal-citas'].classList.add('hidden');
+            return;
+        }
         if (!dom['modal-citas']) return;
 
         enlazarEventos();

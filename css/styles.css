@@ -1912,4 +1912,110 @@ body {
         grid-column: span 2;
     }
 }
+
+/* ============================================================================
+   Sección informativa «Cupos de atención» en Inicio
+   ============================================================================ */
+.bento-cupos {
+    background: linear-gradient(155deg, #FFFFFF 0%, #F3F8FF 100%);
+    border-color: var(--color-border-strong);
+}
+
+.bento-cupos__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-4);
+}
+
+.cupos-inicio-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+}
+
+.cupo-inicio-card {
+    background: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    box-shadow: var(--shadow-sm);
+}
+
+.cupo-inicio-card--full {
+    border-color: rgba(229, 72, 77, 0.5);
+    background: var(--color-danger-bg);
+}
+
+.cupo-inicio-card__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.cupo-inicio-card__name {
+    margin: 0;
+    font-weight: 600;
+    font-size: 0.96rem;
+    color: var(--color-primary-dark);
+}
+
+.cupo-inicio-card__hoy {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+.cupo-inicio-card__bar {
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: #DCE8FA;
+    overflow: hidden;
+}
+
+.cupo-inicio-card__fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--color-primary), var(--color-sky));
+    transition: width var(--dur-base) ease;
+}
+
+.cupo-inicio-card--full .cupo-inicio-card__fill {
+    background: var(--color-danger);
+}
+
+.cupo-inicio-card__next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.cupo-prox-chip {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+    border: 1px solid var(--color-border-strong);
+}
+
+@media (min-width: 680px) {
+    .cupos-inicio-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (min-width: 1020px) {
+    .cupos-inicio-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
 }

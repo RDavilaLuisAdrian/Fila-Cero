@@ -1,12 +1,9 @@
 /**
  * js/cliente.js
- * Flujo completo del portal cliente de Fila Cero:
- * - Bienvenida institucional y métricas en vivo
- * - Registro validado (nombres, apellidos, celular de 9 dígitos, servicio)
- * - Elección de cola (general / preferencial con documento y OCR+IA, o verificación presencial sin documento)
- * - Ticket digital actualizado en tiempo real con Supabase Realtime
- * - Alertas con sonido (Web Audio API) y vibración (navigator.vibrate)
- * - Cancelación de turno y alternativa ante rechazo preferencial
+ * Flujo del portal cliente de Fila Cero:
+ * - Bienvenida, métricas y cupos diarios en tiempo real
+ * - Registro con validación de cupos hoy, bloqueo antiduplicados y cola general/preferencial
+ * - Seguimiento en vivo con Supabase Realtime, sonido y vibración
  */
 (function (global) {
     'use strict';
@@ -19,16 +16,14 @@
         config: null,
         servicios: [],
         colaPublica: [],
-        datosRegistro: {
-            nombres: '',
-            apellidos: '',
-            celular: '',
-            servicio: ''
-        },
+        resumenCupos: [],
+        cupoServicioActual: null,
+        datosRegistro: { nombres: '', apellidos: '', celular: '', servicio: '' },
         archivoSeleccionado: null,
         previewObjectUrl: null,
         miTurno: null,
         canalRealtime: null,
+        canalCuposInicio: null,
         pollingTimer: null,
         audioCtx: null,
         sonidoHabilitado: true,
@@ -44,12 +39,13 @@
             'paso-1', 'paso-2', 'paso-3', 'paso-4',
             'institucion-nombre', 'institucion-subtitulo',
             'info-modulos', 'info-tiempo-prom', 'info-total-espera',
+            'lista-cupos-inicio',
             'aviso-colas-pausadas', 'bloque-turno-guardado', 'saved-turn-code',
             'btn-recuperar-turno', 'btn-iniciar-turno',
             'form-datos-cliente', 'input-nombres', 'error-nombres',
             'input-apellidos', 'error-apellidos', 'input-celular', 'error-celular',
-            'select-servicio', 'error-servicio', 'btn-volver-paso-1',
-            'form-cola-cliente', 'cola-general', 'cola-preferencial',
+            'select-servicio', 'error-servicio', 'aviso-cupo-paso2', 'btn-continuar-paso2', 'btn-volver-paso-1',
+            'form-cola-cliente', 'recordatorio-cupo-paso3', 'cola-general', 'cola-preferencial',
             'panel-preferencial', 'select-condicion', 'error-condicion',
             'instruccion-documento', 'instruccion-documento-texto',
             'aviso-verificacion-presencial', 'bloque-documento-preferencial',
@@ -65,11 +61,9 @@
             'btn-cancelar-turno', 'btn-nuevo-turno',
             'modal-cancelar', 'btn-cerrar-modal-cancelar', 'btn-confirmar-cancelar'
         ];
-
         ids.forEach((id) => {
             dom[id] = document.getElementById(id);
         });
-
         dom.stepperItems = document.querySelectorAll('.stepper__item');
         dom.radiosCola = document.querySelectorAll('input[name="cola"]');
     }
@@ -80,6 +74,15 @@
             (document.getElementById('btn-activar-voz-accesible') &&
              document.getElementById('btn-activar-voz-accesible').classList.contains('is-active'))
         );
+    }
+
+    function formatearFechaCorta(fechaISO) {
+        if (!fechaISO) return '';
+        return new Date(`${fechaISO}T12:00:00`).toLocaleDateString('es-PE', {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short'
+        });
     }
 
     function mostrarAlertaGlobal(mensaje, tipo = 'danger') {
@@ -100,9 +103,7 @@
         state.pasoActual = numero;
         [1, 2, 3, 4].forEach((n) => {
             const seccion = dom[`paso-${n}`];
-            if (seccion) {
-                seccion.classList.toggle('hidden', n !== numero);
-            }
+            if (seccion) seccion.classList.toggle('hidden', n !== numero);
         });
 
         dom.stepperItems.forEach((item) => {
@@ -142,22 +143,16 @@
     }
 
     // ------------------------------------------------------------------------
-    // Audio (Web Audio API) y vibración
+    // Audio y vibración
     // ------------------------------------------------------------------------
 
     function desbloquearAudio() {
         try {
             const AudioContextClass = global.AudioContext || global.webkitAudioContext;
             if (!AudioContextClass) return;
-            if (!state.audioCtx) {
-                state.audioCtx = new AudioContextClass();
-            }
-            if (state.audioCtx.state === 'suspended') {
-                state.audioCtx.resume();
-            }
-        } catch (_e) {
-            // Navegador sin soporte de Web Audio API
-        }
+            if (!state.audioCtx) state.audioCtx = new AudioContextClass();
+            if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+        } catch (_e) { /* Ignorar */ }
     }
 
     function reproducirTono(tipo) {
@@ -168,17 +163,14 @@
         try {
             const ctx = state.audioCtx;
             const ahora = ctx.currentTime;
-
             const tocarNota = (frecuencia, inicio, duracion) => {
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(frecuencia, inicio);
-
                 gain.gain.setValueAtTime(0.001, inicio);
                 gain.gain.exponentialRampToValueAtTime(0.22, inicio + 0.03);
                 gain.gain.exponentialRampToValueAtTime(0.001, inicio + duracion);
-
                 osc.connect(gain);
                 gain.connect(ctx.destination);
                 osc.start(inicio);
@@ -193,62 +185,207 @@
                 tocarNota(523.25, ahora, 0.16);
                 tocarNota(659.25, ahora + 0.18, 0.22);
             }
-        } catch (_e) {
-            // Ignorar bloqueo de audio
-        }
+        } catch (_e) { /* Ignorar */ }
     }
 
     function vibrarDispositivo(patron) {
         if (global.navigator && typeof global.navigator.vibrate === 'function') {
-            try {
-                global.navigator.vibrate(patron);
-            } catch (_e) {
-                // Ignorar en navegadores sin vibración
-            }
+            try { global.navigator.vibrate(patron); } catch (_e) { /* Ignorar */ }
         }
     }
 
     function actualizarBotonSonido() {
         if (!dom['btn-activar-sonido']) return;
-        dom['btn-activar-sonido'].textContent = state.sonidoHabilitado
-            ? '🔔 Sonido activo'
-            : '🔕 Sonido silenciado';
+        dom['btn-activar-sonido'].textContent = state.sonidoHabilitado ? '🔔 Sonido activo' : '🔕 Sonido silenciado';
     }
 
     // ------------------------------------------------------------------------
-    // Persistencia local del turno activo
+    // Persistencia local del turno
     // ------------------------------------------------------------------------
 
     function guardarTurnoLocal(turno) {
         try {
-            global.localStorage.setItem(
-                FC.STORAGE_KEY_TURNO,
-                JSON.stringify({
-                    id: turno.id,
-                    token_acceso: turno.token_acceso,
-                    codigo: turno.codigo
-                })
-            );
-        } catch (_e) {
-            // Ignorar
-        }
+            global.localStorage.setItem(FC.STORAGE_KEY_TURNO, JSON.stringify({
+                id: turno.id,
+                token_acceso: turno.token_acceso,
+                codigo: turno.codigo
+            }));
+        } catch (_e) { /* Ignorar */ }
     }
 
     function leerTurnoLocal() {
         try {
             const raw = global.localStorage.getItem(FC.STORAGE_KEY_TURNO);
             return raw ? JSON.parse(raw) : null;
-        } catch (_e) {
-            return null;
-        }
+        } catch (_e) { return null; }
     }
 
     function limpiarTurnoLocal() {
+        try { global.localStorage.removeItem(FC.STORAGE_KEY_TURNO); } catch (_e) { /* Ignorar */ }
+    }
+
+    // ------------------------------------------------------------------------
+    // Cupos de atención (Inicio en vivo + Paso 2 + Paso 3)
+    // ------------------------------------------------------------------------
+
+    async function cargarResumenCuposInicio() {
+        if (!FC || !FC.estaConfigurado() || !dom['lista-cupos-inicio']) return;
         try {
-            global.localStorage.removeItem(FC.STORAGE_KEY_TURNO);
-        } catch (_e) {
-            // Ignorar
+            const { data, error } = await FC.client.rpc('obtener_resumen_cupos_publicos');
+            if (error) throw error;
+            state.resumenCupos = Array.isArray(data) ? data : [];
+            renderizarCuposInicio();
+        } catch (_err) {
+            dom['lista-cupos-inicio'].innerHTML =
+                '<div class="empty-state">No se pudo cargar el detalle de cupos en este momento.</div>';
         }
+    }
+
+    function renderizarCuposInicio() {
+        if (!dom['lista-cupos-inicio']) return;
+        const lista = state.resumenCupos || [];
+
+        if (lista.length === 0) {
+            dom['lista-cupos-inicio'].innerHTML =
+                '<div class="empty-state">Todos los servicios atienden actualmente sin límite diario de cupos.</div>';
+            return;
+        }
+
+        dom['lista-cupos-inicio'].innerHTML = lista
+            .map((item) => {
+                const hayHoy = Boolean(item.hoy_configurado);
+                const totales = Number(item.hoy_totales || 0);
+                const ocupados = Number(item.hoy_ocupados || 0);
+                const disp = Number(item.hoy_disponibles || 0);
+                const agotadoHoy = hayHoy && disp <= 0;
+                const pct = hayHoy && totales > 0 ? Math.min(100, Math.round((ocupados / totales) * 100)) : 0;
+
+                const hoyTexto = hayHoy
+                    ? (agotadoHoy ? 'Hoy: agotados (0 disponibles)' : `Hoy: ${disp} disponibles de ${totales}`)
+                    : 'Hoy: sin límite de cupos';
+
+                const badgeHtml = hayHoy
+                    ? `<span class="state-badge ${agotadoHoy ? 'state-badge--rechazado' : 'state-badge--llamando'}">${agotadoHoy ? 'Agotado hoy' : `${disp} hoy`}</span>`
+                    : '<span class="state-badge">Abierto hoy</span>';
+
+                const proximos = Array.isArray(item.proximos) ? item.proximos : [];
+                const proxHtml = proximos.length > 0
+                    ? `<div class="cupo-inicio-card__next">${proximos.map((p) => {
+                        const etiquetaDia = p.es_manana ? 'Mañana' : formatearFechaCorta(p.fecha);
+                        return `<span class="cupo-prox-chip">${FC.escaparHTML(etiquetaDia)}: ${Number(p.cupos_disponibles || 0)} cupos</span>`;
+                    }).join('')}</div>`
+                    : '';
+
+                return `
+                    <div class="cupo-inicio-card ${agotadoHoy ? 'cupo-inicio-card--full' : ''}">
+                        <div class="cupo-inicio-card__top">
+                            <h3 class="cupo-inicio-card__name">${FC.escaparHTML(item.servicio)}</h3>
+                            ${badgeHtml}
+                        </div>
+                        <p class="cupo-inicio-card__hoy">${FC.escaparHTML(hoyTexto)}</p>
+                        ${hayHoy ? `<div class="cupo-inicio-card__bar"><div class="cupo-inicio-card__fill" style="width: ${pct}%"></div></div>` : ''}
+                        ${proxHtml}
+                    </div>
+                `;
+            })
+            .join('');
+    }
+
+    async function consultarCupoServicio(servicio) {
+        if (!servicio || !FC || !FC.estaConfigurado()) return null;
+        const { data, error } = await FC.client.rpc('consultar_cupo_hoy_servicio', {
+            p_servicio: servicio
+        });
+        if (error) throw error;
+        return data;
+    }
+
+    async function actualizarAvisoCupoPaso2() {
+        const servicio = dom['select-servicio'] ? dom['select-servicio'].value.trim() : '';
+        const box = dom['aviso-cupo-paso2'];
+        const btnContinuar = dom['btn-continuar-paso2'];
+        state.cupoServicioActual = null;
+
+        if (!servicio) {
+            if (box) box.classList.add('hidden');
+            if (btnContinuar) btnContinuar.disabled = false;
+            return;
+        }
+
+        try {
+            const info = await consultarCupoServicio(servicio);
+            state.cupoServicioActual = info;
+
+            if (!info || !info.tiene_limite_hoy) {
+                if (box) {
+                    box.className = 'alert alert--info';
+                    box.textContent = 'Este servicio no tiene límite de cupos configurado para hoy.';
+                    box.classList.remove('hidden');
+                }
+                if (btnContinuar) btnContinuar.disabled = false;
+                return;
+            }
+
+            if (info.agotado_hoy) {
+                if (box) {
+                    box.className = 'alert alert--danger';
+                    box.textContent = info.mensaje_agotado || `Hoy ya no hay cupos de ${servicio}.`;
+                    box.classList.remove('hidden');
+                }
+                if (btnContinuar) btnContinuar.disabled = true;
+                return;
+            }
+
+            if (box) {
+                box.className = 'alert alert--success';
+                box.textContent = `Cupos hoy para ${servicio}: quedan ${info.cupos_disponibles} de ${info.cupos_totales} disponibles.`;
+                box.classList.remove('hidden');
+            }
+            if (btnContinuar) btnContinuar.disabled = false;
+        } catch (_err) {
+            if (box) box.classList.add('hidden');
+            if (btnContinuar) btnContinuar.disabled = false;
+        }
+    }
+
+    function actualizarRecordatorioCupoPaso3() {
+        const box = dom['recordatorio-cupo-paso3'];
+        if (!box) return;
+        const info = state.cupoServicioActual;
+        if (!info || !info.tiene_limite_hoy) {
+            box.classList.add('hidden');
+            return;
+        }
+
+        box.className = `alert ${info.agotado_hoy ? 'alert--warning' : 'alert--info'}`;
+        box.textContent = info.agotado_hoy
+            ? (info.mensaje_agotado || `Hoy ya no hay cupos de ${info.servicio}.`)
+            : `Recordatorio: quedan ${info.cupos_disponibles} cupo(s) disponibles hoy para ${info.servicio}.`;
+        box.classList.remove('hidden');
+    }
+
+    function suscribirRealtimeCuposInicio() {
+        if (state.canalCuposInicio && FC.client) {
+            FC.client.removeChannel(state.canalCuposInicio);
+        }
+        if (!FC || !FC.client) return;
+
+        state.canalCuposInicio = FC.client
+            .channel('cliente-cupos-publicos')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'cupos_disponibilidad_publica' }, () => {
+                cargarResumenCuposInicio();
+                if (state.pasoActual === 2 && dom['select-servicio'] && dom['select-servicio'].value) {
+                    actualizarAvisoCupoPaso2();
+                } else if (state.pasoActual === 3 && state.datosRegistro.servicio) {
+                    consultarCupoServicio(state.datosRegistro.servicio)
+                        .then((info) => {
+                            state.cupoServicioActual = info;
+                            actualizarRecordatorioCupoPaso3();
+                        })
+                        .catch(() => {});
+                }
+            })
+            .subscribe();
     }
 
     // ------------------------------------------------------------------------
@@ -286,6 +423,8 @@
 
             pintarBienvenida();
             poblarSelectServicios();
+            await cargarResumenCuposInicio();
+            suscribirRealtimeCuposInicio();
             await verificarTurnoGuardado();
         } catch (err) {
             mostrarAlertaGlobal(FC.traducirError(err), 'danger');
@@ -319,9 +458,7 @@
     function poblarSelectServicios() {
         const select = dom['select-servicio'];
         if (!select) return;
-
         select.innerHTML = '<option value="">Selecciona un tipo de atención...</option>';
-
         state.servicios.forEach((srv) => {
             const opt = document.createElement('option');
             opt.value = srv.nombre;
@@ -364,10 +501,10 @@
     }
 
     // ------------------------------------------------------------------------
-    // Paso 2
+    // Paso 2 y Paso 3
     // ------------------------------------------------------------------------
 
-    function manejarSubmitPaso2(event) {
+    async function manejarSubmitPaso2(event) {
         event.preventDefault();
         ocultarAlertaGlobal();
         limpiarErroresPaso2();
@@ -385,19 +522,16 @@
             dom['input-nombres'].classList.add('is-invalid');
             esValido = false;
         }
-
         if (apellidos.length < 2) {
             dom['error-apellidos'].textContent = 'Ingresa tus apellidos (mínimo 2 caracteres).';
             dom['input-apellidos'].classList.add('is-invalid');
             esValido = false;
         }
-
         if (!/^[0-9]{9}$/.test(celular)) {
             dom['error-celular'].textContent = 'Ingresa un número celular válido de exactamente 9 dígitos.';
             dom['input-celular'].classList.add('is-invalid');
             esValido = false;
         }
-
         if (!servicio) {
             dom['error-servicio'].textContent = 'Selecciona el tipo de atención que necesitas.';
             dom['select-servicio'].classList.add('is-invalid');
@@ -406,14 +540,16 @@
 
         if (!esValido) return;
 
+        await actualizarAvisoCupoPaso2();
+        if (state.cupoServicioActual && state.cupoServicioActual.agotado_hoy) {
+            return;
+        }
+
         state.datosRegistro = { nombres, apellidos, celular, servicio };
         irAPaso(3);
         actualizarUICola();
+        actualizarRecordatorioCupoPaso3();
     }
-
-    // ------------------------------------------------------------------------
-    // Paso 3: Cola, condición, verificación presencial vs documento + OCR/IA
-    // ------------------------------------------------------------------------
 
     function obtenerColaSeleccionada() {
         return dom['cola-preferencial'].checked ? 'preferencial' : 'general';
@@ -423,15 +559,10 @@
         const esPreferencial = obtenerColaSeleccionada() === 'preferencial';
         dom['panel-preferencial'].classList.toggle('hidden', !esPreferencial);
 
-        if (esPreferencial) {
-            actualizarInstruccionCondicion();
-        }
+        if (esPreferencial) actualizarInstruccionCondicion();
 
         if (state.config) {
-            const pausada = esPreferencial
-                ? state.config.cola_preferencial_pausada
-                : state.config.cola_general_pausada;
-
+            const pausada = esPreferencial ? state.config.cola_preferencial_pausada : state.config.cola_general_pausada;
             if (pausada) {
                 mostrarAlertaGlobal(
                     `La cola ${esPreferencial ? 'preferencial' : 'general'} está temporalmente pausada. Tu turno quedará registrado y será llamado cuando se reanude.`,
@@ -459,12 +590,8 @@
             dom['instruccion-documento'].classList.remove('hidden');
         }
 
-        if (dom['bloque-documento-preferencial']) {
-            dom['bloque-documento-preferencial'].classList.toggle('hidden', esSinDocumento);
-        }
-        if (dom['input-documento']) {
-            dom['input-documento'].disabled = esSinDocumento;
-        }
+        if (dom['bloque-documento-preferencial']) dom['bloque-documento-preferencial'].classList.toggle('hidden', esSinDocumento);
+        if (dom['input-documento']) dom['input-documento'].disabled = esSinDocumento;
         if (dom['aviso-verificacion-presencial']) {
             if (esSinDocumento) {
                 dom['aviso-verificacion-presencial'].textContent =
@@ -474,10 +601,7 @@
                 dom['aviso-verificacion-presencial'].classList.add('hidden');
             }
         }
-
-        if (esSinDocumento && dom['error-documento']) {
-            dom['error-documento'].textContent = '';
-        }
+        if (esSinDocumento && dom['error-documento']) dom['error-documento'].textContent = '';
     }
 
     function limpiarPrevisualizacion() {
@@ -535,9 +659,7 @@
 
     async function subirDocumentoPreferencial(archivo) {
         const validacion = OCR.validarArchivo(archivo);
-        if (!validacion.valido) {
-            throw new Error(validacion.error);
-        }
+        if (!validacion.valido) throw new Error(validacion.error);
 
         const fechaRuta = new Date().toISOString().slice(0, 10);
         const sufijo = global.crypto && typeof global.crypto.randomUUID === 'function'
@@ -548,16 +670,9 @@
 
         const { error } = await FC.client.storage
             .from(FC.BUCKET_DOCUMENTOS)
-            .upload(rutaStorage, archivo, {
-                cacheControl: '3600',
-                contentType: validacion.tipo,
-                upsert: false
-            });
+            .upload(rutaStorage, archivo, { cacheControl: '3600', contentType: validacion.tipo, upsert: false });
 
-        if (error) {
-            throw new Error(`No se pudo subir el documento: ${error.message}`);
-        }
-
+        if (error) throw new Error(`No se pudo subir el documento: ${error.message}`);
         return rutaStorage;
     }
 
@@ -582,19 +697,16 @@
                 dom['select-condicion'].classList.add('is-invalid');
                 validoPref = false;
             }
-
             if (!esPresencialSinDocumento && !state.archivoSeleccionado) {
                 dom['error-documento'].textContent = 'Adjunta una imagen o PDF acreditativo para continuar.';
                 validoPref = false;
             }
-
             if (!validoPref) return;
         }
 
         setCargandoBoton(dom['btn-confirmar-turno'], true, 'Procesando...');
 
         try {
-            // Caso A: Condición 'ciega' o modo voz -> sin OCR, sin Gemini, turno provisional general
             if (cola === 'preferencial' && esPresencialSinDocumento) {
                 const { data, error } = await FC.client.rpc('crear_turno_provisional_presencial', {
                     p_nombre: state.datosRegistro.nombres,
@@ -604,13 +716,11 @@
                     p_condicion: condicion,
                     p_origen: origen
                 });
-
                 if (error) throw error;
                 await activarVistaTurnoEnVivo(data);
                 return;
             }
 
-            // Caso B: Flujo estándar (General o Preferencial con documento + OCR + Gemini)
             let rutaDocumento = null;
             let textoOCR = null;
             let recomendacion = 'dudoso';
@@ -619,11 +729,7 @@
             if (cola === 'preferencial') {
                 const resultadoOCR = await OCR.analizarDocumento(
                     state.archivoSeleccionado,
-                    {
-                        condicion,
-                        nombres: state.datosRegistro.nombres,
-                        apellidos: state.datosRegistro.apellidos
-                    },
+                    { condicion, nombres: state.datosRegistro.nombres, apellidos: state.datosRegistro.apellidos },
                     actualizarProgresoOCR
                 );
 
@@ -646,7 +752,6 @@
                 p_texto_ocr: textoOCR,
                 p_recomendacion: recomendacion
             });
-
             if (error) throw error;
 
             if (cola === 'preferencial' && resultadoIA) {
@@ -660,14 +765,26 @@
                         p_ia_nombre_coincide: resultadoIA.ia_nombre_coincide,
                         p_ia_disponible: Boolean(resultadoIA.ia_disponible)
                     });
-                } catch (_errIA) {
-                    // Si falla el guardado de metadatos IA, la solicitud sigue en revisión
-                }
+                } catch (_errIA) { /* No bloqueante */ }
             }
 
             await activarVistaTurnoEnVivo(data);
         } catch (err) {
-            mostrarAlertaGlobal(FC.traducirError(err), 'danger');
+            const msg = String((err && err.message) || err);
+            if (msg.includes('SIN_CUPOS_HOY')) {
+                mostrarAlertaGlobal(FC.traducirError(err), 'warning');
+                cargarResumenCuposInicio();
+                if (state.datosRegistro.servicio) {
+                    consultarCupoServicio(state.datosRegistro.servicio)
+                        .then((info) => {
+                            state.cupoServicioActual = info;
+                            actualizarRecordatorioCupoPaso3();
+                        })
+                        .catch(() => {});
+                }
+            } else {
+                mostrarAlertaGlobal(FC.traducirError(err), 'danger');
+            }
         } finally {
             setCargandoBoton(dom['btn-confirmar-turno'], false, 'Confirmar y sacar turno');
             dom['ocr-progreso'].classList.add('hidden');
@@ -694,13 +811,9 @@
 
     async function refrescarDatosEnVivo() {
         if (!state.miTurno || !state.miTurno.id || !state.miTurno.token_acceso) return;
-
         try {
             const [miTurnoRes, colaRes, config] = await Promise.all([
-                FC.client.rpc('obtener_mi_turno', {
-                    p_turno_id: state.miTurno.id,
-                    p_token: state.miTurno.token_acceso
-                }),
+                FC.client.rpc('obtener_mi_turno', { p_turno_id: state.miTurno.id, p_token: state.miTurno.token_acceso }),
                 FC.client
                     .from('turnos_estado_publico')
                     .select('*')
@@ -717,13 +830,9 @@
                 return;
             }
 
-            state.miTurno = {
-                ...miTurnoRes.data,
-                token_acceso: state.miTurno.token_acceso
-            };
+            state.miTurno = { ...miTurnoRes.data, token_acceso: state.miTurno.token_acceso };
             state.colaPublica = colaRes.data || [];
             state.config = config;
-
             renderizarTicket();
         } catch (err) {
             console.warn('Error actualizando estado en vivo:', err);
@@ -731,36 +840,18 @@
     }
 
     function calcularPosicionYTiempo(turno) {
-        if (!turno || turno.estado !== 'en_espera') {
-            return { delante: null, minutos: null };
-        }
-
+        if (!turno || turno.estado !== 'en_espera') return { delante: null, minutos: null };
         const prefPausada = Boolean(state.config && state.config.cola_preferencial_pausada);
         const modulos = Math.max(1, Number((state.config && state.config.modulos_activos) || 1));
         const promMin = Math.max(1, Number((state.config && state.config.tiempo_promedio_min) || 5));
-
         const enEspera = state.colaPublica.filter((t) => t.estado === 'en_espera');
         let delante = 0;
 
         if (turno.cola === 'preferencial') {
-            delante = enEspera.filter(
-                (t) =>
-                    t.cola === 'preferencial' &&
-                    t.turno_id !== turno.id &&
-                    new Date(t.creado_en).getTime() < new Date(turno.creado_en).getTime()
-            ).length;
+            delante = enEspera.filter((t) => t.cola === 'preferencial' && t.turno_id !== turno.id && new Date(t.creado_en).getTime() < new Date(turno.creado_en).getTime()).length;
         } else {
-            const prefDelante = prefPausada
-                ? 0
-                : enEspera.filter((t) => t.cola === 'preferencial').length;
-
-            const genDelante = enEspera.filter(
-                (t) =>
-                    t.cola === 'general' &&
-                    t.turno_id !== turno.id &&
-                    new Date(t.creado_en).getTime() < new Date(turno.creado_en).getTime()
-            ).length;
-
+            const prefDelante = prefPausada ? 0 : enEspera.filter((t) => t.cola === 'preferencial').length;
+            const genDelante = enEspera.filter((t) => t.cola === 'general' && t.turno_id !== turno.id && new Date(t.creado_en).getTime() < new Date(turno.creado_en).getTime()).length;
             delante = prefDelante + genDelante;
         }
 
@@ -769,15 +860,9 @@
     }
 
     function obtenerEtiquetaEstado(estado, turno) {
-        if (
-            estado === 'en_espera' &&
-            turno &&
-            turno.verificacion_presencial &&
-            turno.solicitud_estado === 'pendiente_verificacion_presencial'
-        ) {
+        if (estado === 'en_espera' && turno && turno.verificacion_presencial && turno.solicitud_estado === 'pendiente_verificacion_presencial') {
             return { texto: 'Pendiente de verificación presencial', clase: 'state-badge--pendiente' };
         }
-
         const mapa = {
             pendiente_revision: { texto: 'Pendiente de revisión', clase: 'state-badge--pendiente' },
             en_espera: { texto: 'En espera', clase: '' },
@@ -794,14 +879,11 @@
         const t = state.miTurno;
         if (!t) return;
 
-        const esPresencialPendiente =
-            t.verificacion_presencial &&
-            t.solicitud_estado === 'pendiente_verificacion_presencial';
-
+        const esPresencialPendiente = t.verificacion_presencial && t.solicitud_estado === 'pendiente_verificacion_presencial';
         dom['ticket-cola-badge'].textContent = (esPresencialPendiente
-         ? 'Cola General (Provisional)'
-         : (t.cola === 'preferencial' ? 'Cola Preferencial' : 'Cola General')) +
-         (t.con_cita ? ' · Con cita' : '');
+            ? 'Cola General (Provisional)'
+            : (t.cola === 'preferencial' ? 'Cola Preferencial' : 'Cola General')) +
+            (t.con_cita ? ' · Con cita' : '');
 
         const infoEstado = obtenerEtiquetaEstado(t.estado, t);
         dom['ticket-estado-badge'].textContent = infoEstado.texto;
@@ -833,36 +915,23 @@
         ocultarAlertaGlobal();
 
         if (t.estado === 'pendiente_revision') {
-            mostrarAlertaGlobal(
-                'Tu documento está en revisión por el personal encargado. Esta pantalla se actualizará automáticamente sin recargar.',
-                'info'
-            );
+            mostrarAlertaGlobal('Tu documento está en revisión por el personal encargado. Esta pantalla se actualizará automáticamente sin recargar.', 'info');
         } else if (esPresencialPendiente && t.estado === 'en_espera') {
             mostrarAlertaGlobal(
                 `Tu condición se verificará de forma presencial en ventanilla. Mientras tanto, tienes el turno provisional ${t.codigo} en la cola general: si el administrador aprueba tu solicitud pasarás a la cola preferencial; si la rechaza, conservarás este turno en la cola general.`,
                 'info'
             );
         } else if (t.verificacion_presencial && t.solicitud_estado === 'aprobado' && t.cola === 'preferencial' && t.estado === 'en_espera') {
-            mostrarAlertaGlobal(
-                `¡Tu solicitud preferencial fue aprobada! Pasaste a la cola preferencial con el código ${t.codigo}.`,
-                'success'
-            );
+            mostrarAlertaGlobal(`¡Tu solicitud preferencial fue aprobada! Pasaste a la cola preferencial con el código ${t.codigo}.`, 'success');
         } else if (t.verificacion_presencial && t.solicitud_estado === 'rechazado' && t.estado === 'en_espera') {
             const motivoTxt = t.motivo_rechazo ? ` (${t.motivo_rechazo})` : '';
-            mostrarAlertaGlobal(
-                `Tu solicitud preferencial no fue aprobada${motivoTxt}, pero conservas tu turno ${t.codigo} en la cola general.`,
-                'warning'
-            );
+            mostrarAlertaGlobal(`Tu solicitud preferencial no fue aprobada${motivoTxt}, pero conservas tu turno ${t.codigo} en la cola general.`, 'warning');
         }
 
         if (t.estado === 'en_espera' && delante !== null && delante <= 2) {
-            const msg = delante === 0
-                ? '¡Prepárate! Eres el siguiente turno en ser llamado.'
-                : `¡Atento! Faltan ${delante} turno(s) antes que tú.`;
-
+            const msg = delante === 0 ? '¡Prepárate! Eres el siguiente turno en ser llamado.' : `¡Atento! Faltan ${delante} turno(s) antes que tú.`;
             dom['alerta-llamado-turno'].textContent = msg;
             dom['alerta-llamado-turno'].classList.remove('hidden');
-
             if (!state.alertaProximidadEmitida) {
                 state.alertaProximidadEmitida = true;
                 reproducirTono('proximidad');
@@ -872,7 +941,6 @@
             const moduloTxt = t.modulo ? `Módulo ${t.modulo}` : 'ventanilla asignada';
             dom['alerta-llamado-turno'].textContent = `¡ES TU TURNO (${t.codigo})! Acércate al ${moduloTxt}.`;
             dom['alerta-llamado-turno'].classList.remove('hidden');
-
             if (state.alertaLlamadoEmitidaParaModulo !== t.modulo) {
                 state.alertaLlamadoEmitidaParaModulo = t.modulo;
                 reproducirTono('llamado');
@@ -883,11 +951,9 @@
             dom['alerta-llamado-turno'].textContent = `Siendo atendido en el ${moduloTxt}.`;
             dom['alerta-llamado-turno'].classList.remove('hidden');
         } else if (t.estado === 'rechazado') {
-            const motivo = t.motivo_rechazo
-                ? `Motivo: ${t.motivo_rechazo}. `
-                : '';
+            const motivo = t.motivo_rechazo ? `Motivo: ${t.motivo_rechazo}. ` : '';
             dom['motivo-rechazo-texto'].textContent =
-                `${motivo}Puedes sacar un turno en la cola general ahora mismo o acercarte presencialmente para verificar tu condición.`;
+                `${motivo}Puedes pasar a la cola general sin perder tu cupo o acercarte presencialmente para verificar tu condición.`;
             dom['panel-rechazo-preferencial'].classList.remove('hidden');
             limpiarTurnoLocal();
             detenerRealtimeYPolling();
@@ -903,7 +969,6 @@
 
         const puedeCancelar = t.estado === 'pendiente_revision' || t.estado === 'en_espera';
         const yaTermino = ['finalizado', 'cancelado', 'rechazado'].includes(t.estado);
-
         dom['btn-cancelar-turno'].classList.toggle('hidden', !puedeCancelar);
         dom['btn-nuevo-turno'].classList.toggle('hidden', !yaTermino);
     }
@@ -911,23 +976,10 @@
     function suscribirRealtime() {
         detenerRealtime();
         if (!FC.client || !state.miTurno) return;
-
         state.canalRealtime = FC.client
             .channel(`cliente-turno-${state.miTurno.id}`)
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'turnos_estado_publico' },
-                () => {
-                    refrescarDatosEnVivo();
-                }
-            )
-            .on(
-                'postgres_changes',
-                { event: 'UPDATE', schema: 'public', table: 'configuracion_institucion', filter: 'id=eq.1' },
-                () => {
-                    refrescarDatosEnVivo();
-                }
-            )
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'turnos_estado_publico' }, () => refrescarDatosEnVivo())
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'configuracion_institucion', filter: 'id=eq.1' }, () => refrescarDatosEnVivo())
             .subscribe();
     }
 
@@ -942,8 +994,7 @@
         detenerPolling();
         state.pollingTimer = global.setInterval(() => {
             if (state.pasoActual === 4 && state.miTurno) {
-                const activos = ['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'];
-                if (activos.includes(state.miTurno.estado)) {
+                if (['pendiente_revision', 'en_espera', 'llamando', 'atendiendo'].includes(state.miTurno.estado)) {
                     refrescarDatosEnVivo();
                 }
             }
@@ -963,7 +1014,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Cancelación y cola general tras rechazo
+    // Cancelación y paso a general tras rechazo (sin consumir ni devolver cupo)
     // ------------------------------------------------------------------------
 
     function abrirModalCancelar() {
@@ -985,10 +1036,9 @@
                 p_turno_id: state.miTurno.id,
                 p_token: state.miTurno.token_acceso
             });
-
             if (error) throw error;
-
             cerrarModalCancelar();
+            cargarResumenCuposInicio();
             await refrescarDatosEnVivo();
         } catch (err) {
             cerrarModalCancelar();
@@ -1006,18 +1056,10 @@
         dom['btn-pasar-general'].textContent = 'Generando turno general...';
 
         try {
-            const { data, error } = await FC.client.rpc('crear_turno_cliente', {
-                p_nombre: state.miTurno.nombre,
-                p_apellidos: state.miTurno.apellidos,
-                p_celular: state.miTurno.celular,
-                p_servicio: state.miTurno.servicio,
-                p_cola: 'general',
-                p_condicion: null,
-                p_documento_url: null,
-                p_texto_ocr: null,
-                p_recomendacion: 'dudoso'
+            const { data, error } = await FC.client.rpc('pasar_rechazado_a_general', {
+                p_turno_id: state.miTurno.id,
+                p_token: state.miTurno.token_acceso
             });
-
             if (error) throw error;
             await activarVistaTurnoEnVivo(data);
         } catch (err) {
@@ -1033,6 +1075,7 @@
         limpiarTurnoLocal();
         state.miTurno = null;
         state.archivoSeleccionado = null;
+        state.cupoServicioActual = null;
         limpiarPrevisualizacion();
         ocultarAlertaGlobal();
 
@@ -1041,6 +1084,9 @@
         dom['cola-general'].checked = true;
         dom['panel-preferencial'].classList.add('hidden');
         dom['instruccion-documento'].classList.add('hidden');
+        if (dom['aviso-cupo-paso2']) dom['aviso-cupo-paso2'].classList.add('hidden');
+        if (dom['recordatorio-cupo-paso3']) dom['recordatorio-cupo-paso3'].classList.add('hidden');
+        if (dom['btn-continuar-paso2']) dom['btn-continuar-paso2'].disabled = false;
         if (dom['aviso-verificacion-presencial']) dom['aviso-verificacion-presencial'].classList.add('hidden');
         if (dom['bloque-documento-preferencial']) dom['bloque-documento-preferencial'].classList.remove('hidden');
         if (dom['input-documento']) dom['input-documento'].disabled = false;
@@ -1051,22 +1097,17 @@
         irAPaso(1);
     }
 
-    // ------------------------------------------------------------------------
-    // Eventos
-    // ------------------------------------------------------------------------
-
     function enlazarEventos() {
         dom['btn-iniciar-turno'].addEventListener('click', () => {
             desbloquearAudio();
             ocultarAlertaGlobal();
             irAPaso(2);
+            actualizarAvisoCupoPaso2();
         });
 
         dom['btn-recuperar-turno'].addEventListener('click', () => {
             desbloquearAudio();
-            if (state.miTurno) {
-                activarVistaTurnoEnVivo(state.miTurno);
-            }
+            if (state.miTurno) activarVistaTurnoEnVivo(state.miTurno);
         });
 
         dom['btn-volver-paso-1'].addEventListener('click', () => {
@@ -1077,34 +1118,29 @@
         dom['btn-volver-paso-2'].addEventListener('click', () => {
             ocultarAlertaGlobal();
             irAPaso(2);
+            actualizarAvisoCupoPaso2();
         });
 
         dom['input-celular'].addEventListener('input', (e) => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9);
         });
 
+        dom['select-servicio'].addEventListener('change', actualizarAvisoCupoPaso2);
         dom['form-datos-cliente'].addEventListener('submit', manejarSubmitPaso2);
         dom['form-cola-cliente'].addEventListener('submit', manejarSubmitPaso3);
 
-        dom.radiosCola.forEach((radio) => {
-            radio.addEventListener('change', actualizarUICola);
-        });
-
+        dom.radiosCola.forEach((radio) => radio.addEventListener('change', actualizarUICola));
         dom['select-condicion'].addEventListener('change', actualizarInstruccionCondicion);
         dom['input-documento'].addEventListener('change', manejarSeleccionArchivo);
 
         document.addEventListener('filacero:modo-voz-cambio', () => {
-            if (state.pasoActual === 3) {
-                actualizarUICola();
-            }
+            if (state.pasoActual === 3) actualizarUICola();
         });
 
         dom['btn-activar-sonido'].addEventListener('click', () => {
             state.sonidoHabilitado = !state.sonidoHabilitado;
             actualizarBotonSonido();
-            if (state.sonidoHabilitado) {
-                reproducirTono('proximidad');
-            }
+            if (state.sonidoHabilitado) reproducirTono('proximidad');
         });
 
         dom['btn-cancelar-turno'].addEventListener('click', abrirModalCancelar);
@@ -1114,9 +1150,8 @@
         dom['btn-nuevo-turno'].addEventListener('click', reiniciarFlujoNuevoTurno);
 
         const backdrop = dom['modal-cancelar'].querySelector('.modal__backdrop');
-        if (backdrop) {
-            backdrop.addEventListener('click', cerrarModalCancelar);
-        }
+        if (backdrop) backdrop.addEventListener('click', cerrarModalCancelar);
+
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !dom['modal-cancelar'].classList.contains('hidden')) {
                 cerrarModalCancelar();
@@ -1132,22 +1167,19 @@
         global.addEventListener('beforeunload', detenerRealtimeYPolling);
     }
 
-    // API pública interna para que el modo de voz de Filito reutilice la lógica exacta de cliente.js
     global.FilaCeroCliente = {
-        mostrarTurnoCreado: (turnoData) => activarVistaTurnoEnVivo(turnoData),
         obtenerServiciosDisponibles: () => state.servicios.slice(),
         estaConfigurado: () => FC.estaConfigurado(),
         tieneTurnoActivoGuardado: () => Boolean(state.miTurno),
+        consultarCupoServicio,
+        mostrarTurnoCreado: (turnoData) => activarVistaTurnoEnVivo(turnoData),
         crearTurnoDesdeVoz: async ({ nombres, apellidos, celular, servicio, cola, condicion }) => {
-            if (!FC.estaConfigurado()) {
-                throw new Error('Supabase aún no está configurado en js/supabase.js.');
-            }
+            if (!FC.estaConfigurado()) throw new Error('Supabase aún no está configurado en js/supabase.js.');
 
             if (dom['input-nombres']) dom['input-nombres'].value = nombres;
             if (dom['input-apellidos']) dom['input-apellidos'].value = apellidos;
             if (dom['input-celular']) dom['input-celular'].value = celular;
             if (dom['select-servicio']) dom['select-servicio'].value = servicio;
-
             state.datosRegistro = { nombres, apellidos, celular, servicio };
 
             if (cola === 'preferencial') {
