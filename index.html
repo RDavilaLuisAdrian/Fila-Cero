@@ -161,7 +161,24 @@
 
         <!-- PASO 1 -->
         <section id="paso-1" class="view-section bento-shell" aria-labelledby="titulo-bienvenida">
-            <div class="bento-grid">   
+            <div class="bento-grid">  
+                <!-- Bento 7B: Reservar cita por servicio y fecha -->
+                <article class="bento-tile bento-feature bento-feature--citas" style="grid-column: 1 / -1;">
+                    <div class="opinion-banner">
+                        <div>
+                            <span class="editorial-kicker">Citas anticipadas</span>
+                            <h2 class="bento-feature__title">Reservar cita por fecha</h2>
+                            <p class="bento-feature__text">
+                                Consulta los cupos disponibles de cada servicio para hoy o los próximos días y asegura tu lugar antes de ir.
+                            </p>
+                        </div>
+                        <div class="opinion-banner__actions">
+                            <button type="button" id="btn-abrir-citas" class="btn btn--primary">
+                                📅 Reservar o consultar cita
+                            </button>
+                        </div>
+                    </div>
+                </article> 
                 <div class="bento-tile bento-hero">
                     <div>
                         <div class="editorial-meta">
@@ -636,6 +653,8 @@
     <footer class="footer container">
         <p><strong>Fila Cero</strong>: menos espera, más tiempo para ti.</p>
         <nav class="footer__links" aria-label="Accesos del sistema">
+            <span aria-hidden="true">·</span>
+            <a href="#modal-citas" id="link-abrir-citas">Reservar cita</a>
             <a href="pantalla.html">Pantalla pública</a>
             <span aria-hidden="true">·</span>
             <a href="login.html">Acceso personal</a>
@@ -741,6 +760,99 @@
                 <div id="sug-resultado-box">
                     <div class="empty-state">Ingresa tu código (ej. SUG-001) para ver si tu solicitud fue revisada o atendida.</div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal «Reservar cita» y «Consultar mi cita» -->
+    <div id="modal-citas" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-citas-titulo">
+        <div class="modal__backdrop"></div>
+        <div class="modal__content card sug-modal-card">
+            <div class="sug-modal-head">
+                <div>
+                    <span class="editorial-kicker">Cupos por fecha</span>
+                    <h3 id="modal-citas-titulo" class="card__title">Reservar cita</h3>
+                </div>
+                <button type="button" id="btn-cerrar-modal-citas" class="btn btn--sm btn--ghost" aria-label="Cerrar citas">✕</button>
+            </div>
+
+            <div class="sug-tabs" role="tablist" aria-label="Opciones de citas">
+                <button type="button" id="tab-cita-reservar" class="sug-tab is-active" role="tab" aria-selected="true" aria-controls="panel-cita-reservar">
+                    Reservar cita
+                </button>
+                <button type="button" id="tab-cita-consultar" class="sug-tab" role="tab" aria-selected="false" aria-controls="panel-cita-consultar">
+                    Consultar mi cita
+                </button>
+            </div>
+
+            <div id="cita-alerta" class="alert hidden" role="status" aria-live="polite"></div>
+
+            <!-- Pestaña 1: Reservar cita -->
+            <div id="panel-cita-reservar" role="tabpanel" aria-labelledby="tab-cita-reservar">
+                <form id="form-reservar-cita" novalidate>
+                    <div class="form-group">
+                        <label for="cita-servicio" class="form-label">Servicio <span class="required">*</span></label>
+                        <select id="cita-servicio" class="form-control" required>
+                            <option value="">Cargando servicios...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <span class="form-label">Fechas con cupos disponibles <span class="required">*</span></span>
+                        <div id="cita-lista-fechas">
+                            <div class="empty-state">Elige un servicio para ver las fechas con cupos disponibles.</div>
+                        </div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="cita-nombres" class="form-label">Nombres <span class="required">*</span></label>
+                            <input type="text" id="cita-nombres" class="form-control" placeholder="Ej. María Elena" minlength="2" maxlength="60" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="cita-apellidos" class="form-label">Apellidos <span class="required">*</span></label>
+                            <input type="text" id="cita-apellidos" class="form-control" placeholder="Ej. Quispe Paredes" minlength="2" maxlength="80" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="cita-celular" class="form-label">Celular (9 dígitos) <span class="required">*</span></label>
+                        <input type="tel" id="cita-celular" class="form-control" placeholder="Ej. 987654321" inputmode="numeric" maxlength="9" required>
+                    </div>
+
+                    <button type="submit" id="btn-confirmar-reserva" class="btn btn--primary btn--full">
+                        Confirmar reserva
+                    </button>
+                </form>
+
+                <!-- Confirmación con código de reserva -->
+                <div id="cita-confirmacion" class="cita-confirm-box hidden">
+                    <span class="ticket-card__label">Tu código de reserva</span>
+                    <strong id="cita-confirm-codigo" class="cita-confirm-codigo">--</strong>
+                    <p id="cita-confirm-detalle" class="cita-confirm-detalle">--</p>
+                    <div class="alert alert--warning" role="note">
+                        <strong>¡Guarda este código!</strong> Lo necesitarás junto con los últimos 3 dígitos de tu celular para consultar, cancelar o entrar a la cola el día de tu cita.
+                    </div>
+                    <button type="button" id="btn-nueva-reserva" class="btn btn--secondary btn--full">
+                        Hacer otra reserva
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pestaña 2: Consultar mi cita -->
+            <div id="panel-cita-consultar" class="hidden" role="tabpanel" aria-labelledby="tab-cita-consultar">
+                <form id="form-consultar-cita" class="cita-search-grid" novalidate>
+                    <div class="form-group">
+                        <label for="cita-buscar-codigo" class="form-label">Código de reserva</label>
+                        <input type="text" id="cita-buscar-codigo" class="form-control" placeholder="Ej. R-7K2P9" maxlength="12" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="cita-buscar-digitos" class="form-label">Últimos 3 dígitos celular</label>
+                        <input type="tel" id="cita-buscar-digitos" class="form-control" placeholder="Ej. 321" inputmode="numeric" maxlength="3" required>
+                    </div>
+                    <button type="submit" class="btn btn--primary btn--full">Consultar mi cita</button>
+                </form>
+                <div id="cita-resultado-box"></div>
             </div>
         </div>
     </div>
@@ -966,5 +1078,6 @@
     <script src="js/cliente.js"></script>
     <script src="js/faq.js"></script>
     <script src="js/sugerencias.js"></script>
+    <script src="js/cupos.js"></script>
 </body>
 </html>

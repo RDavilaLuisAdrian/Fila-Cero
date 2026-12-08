@@ -264,6 +264,86 @@
             </section>
 
             <!-- =============================================================
+                 CUPOS POR SERVICIO Y RESERVAS DE CITAS
+                 ============================================================= -->
+            <section class="admin-section" aria-labelledby="titulo-cupos">
+                <div class="section-heading">
+                    <h2 id="titulo-cupos" class="admin-section-title">
+                        Cupos y citas
+                        <span id="badge-reservas-count" class="count-badge">0</span>
+                    </h2>
+                    <span class="section-meta">Configura cupos diarios por servicio y gestiona las reservas</span>
+                </div>
+
+                <div class="cupos-admin-grid">
+                    <!-- Crear o editar cupo por fecha -->
+                    <div class="card">
+                        <h3 class="chart-card__title">Agregar o editar cupos por fecha</h3>
+                        <form id="form-cupo-admin" novalidate>
+                            <div class="form-group">
+                                <label for="cupo-servicio" class="form-label">Servicio <span class="required">*</span></label>
+                                <select id="cupo-servicio" class="form-control" required>
+                                    <option value="">Cargando servicios...</option>
+                                </select>
+                            </div>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label for="cupo-fecha" class="form-label">Fecha <span class="required">*</span></label>
+                                    <input type="date" id="cupo-fecha" class="form-control" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="cupo-totales" class="form-label">Cupos totales <span class="required">*</span></label>
+                                    <input type="number" id="cupo-totales" class="form-control" min="0" max="500" placeholder="Ej. 20" required>
+                                </div>
+                            </div>
+                            <button type="submit" id="btn-guardar-cupo" class="btn btn--primary btn--full">
+                                Guardar cupos
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Lista de cupos con barra de progreso -->
+                    <div class="card">
+                        <h3 class="chart-card__title">Cupos configurados (desde hoy)</h3>
+                        <div id="lista-cupos-admin" class="cupos-list">
+                            <div class="empty-state">No hay cupos configurados aún.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lista de reservas filtrable -->
+                <div class="card" style="margin-top: 16px;">
+                    <h3 class="chart-card__title">Reservas de citas</h3>
+                    <div class="reservas-filters">
+                        <div class="form-group">
+                            <label for="filtro-res-servicio" class="form-label">Servicio</label>
+                            <select id="filtro-res-servicio" class="form-control">
+                                <option value="">Todos los servicios</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="filtro-res-fecha" class="form-label">Fecha</label>
+                            <input type="date" id="filtro-res-fecha" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label for="filtro-res-estado" class="form-label">Estado</label>
+                            <select id="filtro-res-estado" class="form-control">
+                                <option value="">Todos los estados</option>
+                                <option value="reservada">Reservada</option>
+                                <option value="en_cola">En cola</option>
+                                <option value="atendida">Atendida</option>
+                                <option value="cancelada">Cancelada</option>
+                                <option value="no_asistio">No asistió</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="lista-reservas-admin" class="sug-admin-list">
+                        <div class="empty-state">No hay reservas registradas aún.</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- =============================================================
                  REGISTRO DE ACCIONES (AUDITORÍA CON CABECERA FIJA)
                  ============================================================= -->
             <section class="admin-section" aria-labelledby="titulo-auditoria">

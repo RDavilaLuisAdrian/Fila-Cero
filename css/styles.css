@@ -1815,4 +1815,101 @@ body {
         align-items: center;
     }
 }
+
+/* ============================================================================
+   Sistema de cupos por fecha y reservas de citas
+   ============================================================================ */
+.bento-feature--citas {
+    background: linear-gradient(155deg, #FFFFFF 0%, #E7F3FF 100%);
+    border-color: var(--color-sky);
+}
+
+.cita-fechas-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: var(--space-2);
+}
+
+.cita-fecha-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: var(--space-3);
+    border: 1.5px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-primary-dark);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.cita-fecha-card:hover {
+    border-color: var(--color-primary);
+    transform: translateY(-1px);
+}
+
+.cita-fecha-card.is-selected {
+    border-color: var(--color-primary);
+    background: var(--color-primary-soft);
+    box-shadow: 0 0 0 3px rgba(124, 196, 248, 0.45);
+}
+
+.cita-fecha-card__date {
+    font-weight: 600;
+    font-size: 0.9rem;
+    text-transform: capitalize;
+}
+
+.cita-fecha-card__slots {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-success-dark);
+}
+
+.cita-confirm-box {
+    text-align: center;
+    padding: var(--space-4) 0 0;
+}
+
+.cita-confirm-codigo {
+    display: block;
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 8vw, 2.8rem);
+    font-weight: 700;
+    color: var(--color-primary);
+    margin: var(--space-2) 0;
+}
+
+.cita-confirm-detalle {
+    margin: 0 0 var(--space-4);
+    font-weight: 600;
+    color: var(--color-primary-dark);
+}
+
+.cita-search-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0 var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.cita-card-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+}
+
+@media (min-width: 520px) {
+    .cita-search-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .cita-search-grid .btn {
+        grid-column: span 2;
+    }
+}
 }

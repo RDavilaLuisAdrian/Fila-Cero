@@ -67,6 +67,13 @@
         if (msg.includes('YA_RESUELTA') || msg.includes('TURNO_NO_ACTIVO')) {
             return msg.replace(/^.*(?:YA_RESUELTA|TURNO_NO_ACTIVO):\s*/, '');
         }
+        if (msg.includes('CUPO_AGOTADO') || msg.includes('RESERVA_DUPLICADA') ||
+            msg.includes('RESERVA_INVALIDA') || msg.includes('LIMITE_INTENTOS') ||
+            msg.includes('FECHA_NO_ES_HOY') || msg.includes('RESERVA_VENCIDA') ||
+            msg.includes('RESERVA_NO_CANCELABLE') || msg.includes('RESERVA_INACTIVA') ||
+            msg.includes('CUPO_MENOR_OCUPADOS') || msg.includes('DATOS_RESERVA_INVALIDOS')) {
+            return msg.replace(/^.*?(?:CUPO_AGOTADO|RESERVA_DUPLICADA|RESERVA_INVALIDA|LIMITE_INTENTOS|FECHA_NO_ES_HOY|RESERVA_VENCIDA|RESERVA_NO_CANCELABLE|RESERVA_INACTIVA|CUPO_MENOR_OCUPADOS|DATOS_RESERVA_INVALIDOS):\s*/, '');
+        }
         if (msg.includes('Invalid login credentials')) {
             return 'Correo o contraseña incorrectos.';
         }

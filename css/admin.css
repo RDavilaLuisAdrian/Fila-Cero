@@ -1028,4 +1028,86 @@
         grid-template-columns: 190px 1fr auto;
     }
 }
+
+/* Sección «Cupos y citas» y etiqueta «Con cita» */
+.cupos-admin-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+}
+
+.cupos-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    max-height: 330px;
+    overflow-y: auto;
+}
+
+.cupo-row {
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-muted);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.cupo-row__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.cupo-bar {
+    height: 10px;
+    border-radius: var(--radius-pill);
+    background: #DCE8FA;
+    overflow: hidden;
+}
+
+.cupo-bar__fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--color-primary), var(--color-sky));
+    transition: width var(--dur-base) ease;
+}
+
+.cupo-bar__fill--full {
+    background: var(--color-danger);
+}
+
+.reservas-filters {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.reservas-filters .form-group {
+    margin-bottom: 0;
+}
+
+.con-cita-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-success-bg);
+    color: var(--color-success-dark);
+    border: 1px solid rgba(24, 178, 122, 0.45);
+}
+
+@media (min-width: 780px) {
+    .cupos-admin-grid {
+        grid-template-columns: 0.95fr 1.05fr;
+    }
+
+    .reservas-filters {
+        grid-template-columns: 1fr 1fr 1fr;
+    }
+}
 }

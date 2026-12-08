@@ -798,9 +798,10 @@
             t.verificacion_presencial &&
             t.solicitud_estado === 'pendiente_verificacion_presencial';
 
-        dom['ticket-cola-badge'].textContent = esPresencialPendiente
-            ? 'Cola General (Provisional)'
-            : (t.cola === 'preferencial' ? 'Cola Preferencial' : 'Cola General');
+        dom['ticket-cola-badge'].textContent = (esPresencialPendiente
+         ? 'Cola General (Provisional)'
+         : (t.cola === 'preferencial' ? 'Cola Preferencial' : 'Cola General')) +
+         (t.con_cita ? ' · Con cita' : '');
 
         const infoEstado = obtenerEtiquetaEstado(t.estado, t);
         dom['ticket-estado-badge'].textContent = infoEstado.texto;
@@ -1133,6 +1134,7 @@
 
     // API pública interna para que el modo de voz de Filito reutilice la lógica exacta de cliente.js
     global.FilaCeroCliente = {
+        mostrarTurnoCreado: (turnoData) => activarVistaTurnoEnVivo(turnoData),
         obtenerServiciosDisponibles: () => state.servicios.slice(),
         estaConfigurado: () => FC.estaConfigurado(),
         tieneTurnoActivoGuardado: () => Boolean(state.miTurno),
